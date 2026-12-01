@@ -1,7 +1,7 @@
 # Builds the BLEWorker Windows release: installer and portable zip.
 #
 #   Usage:   powershell -NoProfile -ExecutionPolicy Bypass -File installer\build.ps1
-#   Output:  dist\BLEWorker-Setup-<version>.exe
+#   Output:  dist\BLEWorker-<version>-windows-x64-setup.exe
 #            dist\BLEWorker-<version>-windows-x64.zip
 #
 # Requires: Rust (MSVC toolchain) with cargo, Node.js, Inno Setup 6. All must be installed;
@@ -112,7 +112,7 @@ foreach ($rel in $shipped) {
 Write-Host '== Inno Setup'
 & $iscc "/DAppVersion=$version" 'installer\bleworker.iss'
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed (exit code $LASTEXITCODE)" }
-$setup = Join-Path $root "dist\BLEWorker-Setup-$version.exe"
+$setup = Join-Path $root "dist\BLEWorker-$version-windows-x64-setup.exe"
 if (-not (Test-Path $setup)) { throw "Installer was not created: $setup" }
 
 # --- 6. Portable zip (one top-level folder BLEWorker-<version>/ holding the files) ---

@@ -202,14 +202,17 @@ Output goes to `dist/`.
   ```
 
   It links against glibc 2.35 with `cargo-zigbuild` (Ubuntu 22.04+, Debian 12+) and checks it,
-  runs the third-party notices check, and packages `dist/bleworker_<version>-1_amd64.deb` (with
+  runs the third-party notices check, and packages `dist/BLEWorker-<version>-linux-x64.deb` (with
   `cargo-deb`, metadata in `crates/app-egui/Cargo.toml`) and
-  `dist/BLEWorker-<version>-x86_64.AppImage`. zig, appimagetool, the AppImage runtime and the
+  `dist/BLEWorker-<version>-linux-x64.AppImage`. zig, appimagetool, the AppImage runtime and the
   libraries bundled in the AppImage (`libxkbcommon`, `libxkbcommon-x11`, `libxcb-xkb` from
   Ubuntu 22.04, used only when the system lacks `libxkbcommon-x11`) are downloaded at pinned
   versions and checked by SHA-256. Desktop entry, AppStream metadata and `AppRun` are in
   `packaging/linux/`.
 - **Windows:** `installer/build.ps1` builds the Inno Setup installer and the portable zip.
+
+Release files are named `BLEWorker-<version>-<os>-x64` with the format's extension (`-setup.exe`,
+`.zip`, `.deb`, `.AppImage`).
 
 ## Where data is stored
 

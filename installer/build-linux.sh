@@ -5,7 +5,7 @@
 #   bash installer/build-linux.sh --deb        # .deb only
 #   bash installer/build-linux.sh --appimage   # AppImage only
 #
-# Output: dist/bleworker_<version>-1_amd64.deb, dist/BLEWorker-<version>-x86_64.AppImage
+# Output: dist/BLEWorker-<version>-linux-x64.deb, dist/BLEWorker-<version>-linux-x64.AppImage
 #
 # Supported systems: glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+). The binary is linked against
 # glibc 2.35 with cargo-zigbuild, whatever the glibc of the build machine; the script checks this.
@@ -70,8 +70,8 @@ VERSION="$(node -e 'const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
 TARGET_DIR="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).target_directory)' <<<"$META")"
 BIN="$TARGET_DIR/$TRIPLE/release/bleworker"
 CACHE="$TARGET_DIR/packaging"
-DEB="dist/bleworker_${VERSION}-1_amd64.deb"
-APPIMAGE="dist/BLEWorker-${VERSION}-x86_64.AppImage"
+DEB="dist/BLEWorker-${VERSION}-linux-x64.deb"
+APPIMAGE="dist/BLEWorker-${VERSION}-linux-x64.AppImage"
 echo "== BLEWorker $VERSION (glibc $GLIBC_MAX or newer)"
 
 # fetch <url> <sha256> <file>: download once into the cache, verify every time.
@@ -189,4 +189,4 @@ ARCH=x86_64 VERSION="$VERSION" APPIMAGE_EXTRACT_AND_RUN=1 \
 rm -rf "$APPDIR"
 
 echo "== Done"
-ls -l dist/bleworker_"$VERSION"-1_amd64.deb "$APPIMAGE" 2>/dev/null || true
+ls -l "$DEB" "$APPIMAGE" 2>/dev/null || true

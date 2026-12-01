@@ -43,21 +43,22 @@ discovery; both platforms have documented limitations. See
 Download a package from the
 [Releases page](https://github.com/donghyunpark-dhplab/BLEWorker/releases):
 
-- **Windows:** `BLEWorker-Setup-<version>.exe` (installs for the current user, no administrator
-  rights needed), or the portable `BLEWorker-<version>-windows-x64.zip`. The files are not
-  code-signed, so Windows SmartScreen may show a warning; choose **More info → Run anyway**.
-- **Linux (x86_64):** the Debian package, for Ubuntu 22.04+ / Debian 12+ with BlueZ
+- **Windows:** `BLEWorker-<version>-windows-x64-setup.exe` (installs for the current user, no
+  administrator rights needed), or the portable `BLEWorker-<version>-windows-x64.zip`. The files
+  are not code-signed, so Windows SmartScreen may show a warning; choose
+  **More info → Run anyway**.
+- **Linux (x64):** the Debian package, for Ubuntu 22.04+ / Debian 12+ with BlueZ
   (`bluetoothd`) running:
 
   ```sh
-  sudo apt install ./bleworker_<version>-1_amd64.deb
+  sudo apt install ./BLEWorker-<version>-linux-x64.deb
   ```
 
   or the AppImage, which needs no installation:
 
   ```sh
-  chmod +x BLEWorker-<version>-x86_64.AppImage
-  ./BLEWorker-<version>-x86_64.AppImage
+  chmod +x BLEWorker-<version>-linux-x64.AppImage
+  ./BLEWorker-<version>-linux-x64.AppImage
   ```
 
 Release builds include the simulator: `bleworker --sim` starts with virtual devices and no
