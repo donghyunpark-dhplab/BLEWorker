@@ -1,0 +1,815 @@
+//! Detail pane of one characteristic: Read, subscription, latest value (HEX
+//! dump + decoded fields), history, Write editor, descriptors.
+
+use ble_core::types::{
+    CharProperty, ConnectionInfo, DecodedField, GattCharacteristic, GattDescriptor, GattService,
+    LogOp, SubscribeMode,
+};
+use eframe::egui::{self, Align, CornerRadius, Layout, RichText, Stroke, Ui};
+
+use crate::features::log::detail::decoded_table;
+use crate::i18n::{t, t_with};
+use crate::model::Model;
+use crate::model::conn::CharRuntime;
+use crate::model::conn::value_input::{
+    ParseValueOptions, ValueFormat, ValueParseError, format_value_as, parse_value_input,
+};
+use crate::model::conn::view::{
+    DescriptorMeaning, can_read, can_subscribe, can_write, describe_descriptor, has, hex_to_ascii,
+    printable_text, prop_key, sorted_properties,
+};
+use crate::model::fmt::{format_handle, format_hex, format_time, hex_byte_length, hex_dump};
+use crate::model::ui::Tab;
+use crate::names::{GattNameKind, short_uuid};
+use crate::theme::Palette;
+use crate::widgets::icons::{self, ButtonKind, Icon};
+
+use super::bits::{self, badge, faint, mono, neutral_badge, section};
+use super::{Action, Draft, GattPage, Req, uuid_name};
+
+/// Bytes per HEX dump row when the pane is wide enough, else half.
+const DUMP_WIDE: usize = 16;
+const DUMP_NARROW: usize = 8;
+/// Pane width from which 16-byte rows fit.
+const DUMP_WIDE_MIN_W: f32 = 560.0;
+
+pub fn input_error_text(e: &ValueParseError) -> String {
+    match e {
+        ValueParseError::Empty => t("gatt.inputError.empty").into_owned(),
+        ValueParseError::HexChar { ch } => t_with("gatt.inputError.hexChar", &[("char", ch)]),
+        ValueParseError::HexOdd => t("gatt.inputError.hexOdd").into_owned(),
+        ValueParseError::DecToken { token } => {
+            t_with("gatt.inputError.decToken", &[("token", token)])
+        }
+        ValueParseError::DecRange { token } => {
+            t_with("gatt.inputError.decRange", &[("token", token)])
+        }
+        ValueParseError::Escape { seq } => t_with("gatt.inputError.escape", &[("seq", seq)]),
+        ValueParseError::TooLong { length, max } => t_with(
+            "gatt.inputError.tooLong",
+            &[("length", &length.to_string()), ("max", &max.to_string())],
+        ),
+    }
+}
+
+/// Decoded fields of the latest value: with the current definitions once they are loaded (so a
+/// parser edited meanwhile applies), else as the core decoded the log entry.
+fn decoded(model: &Model, chr: &GattCharacteristic, rt: &CharRuntime) -> Option<Vec<DecodedField>> {
+    if !model.defs.loaded() {
+        return rt.decoded.clone();
+    }
+    let bytes = ble_core::hex::decode(rt.value.as_deref()?).ok()?;
+    crate::model::defs::decode_value(&chr.uuid, rt.op?, &bytes)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn show(
+    ui: &mut Ui,
+    p: &Palette,
+    page: &mut GattPage,
+    model: &Model,
+    info: &ConnectionInfo,
+    service: &GattService,
+    chr: &GattCharacteristic,
+    actions: &mut Vec<Action>,
+) {
+    let address = &info.address;
+    let rt = model.conn.runtime(address, chr.handle);
+    egui::ScrollArea::vertical()
+        .id_salt(("gatt_detail", address, chr.handle))
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            header(ui, p, service, chr, actions);
+
+            if can_read(chr) || can_subscribe(chr) {
+                section(ui, p, &t("gatt.latestValue"), |ui| {
+                    ui.horizontal(|ui| {
+                        if can_read(chr) {
+                            let busy =
+                                page.busy(address, |r| *r == Req::Read { handle: chr.handle });
+                            let label = if busy {
+                                t("common.loading")
+                            } else {
+                                t("gatt.read")
+                            };
+                            let icon = if busy {
+                                Icon::LoaderCircle
+                            } else {
+                                Icon::BookOpen
+                            };
+                            if icons::button(ui, ButtonKind::Default, Some(icon), &label, !busy)
+                                .clicked()
+                            {
+                                actions.push(Action::Run(
+                                    address.clone(),
+                                    Req::Read { handle: chr.handle },
+                                ));
+                            }
+                        }
+                        if can_subscribe(chr) {
+                            subscribe_control(ui, p, page, model, address, chr, actions);
+                        }
+                        if let Some(v) = rt.and_then(|r| r.value.as_deref())
+                            && icons::icon_button(ui, Icon::Copy, &t("gatt.copyHex"), false)
+                                .clicked()
+                        {
+                            actions.push(Action::Copy(format_hex(v, None)));
+                        }
+                    });
+                    ui.add_space(4.0);
+                    value_view(ui, p, model, chr, rt);
+                    history(ui, p, page, rt);
+                    if let Some(e) = rt.and_then(|r| r.last_error.as_ref()) {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "{} ({}, {}): {}",
+                                    t("gatt.lastError"),
+                                    e.op.as_str(),
+                                    format_time(e.ts_ms),
+                                    e.message
+                                ))
+                                .size(11.0)
+                                .color(p.err),
+                            )
+                            .wrap(),
+                        );
+                    }
+                });
+            }
+
+            if can_write(chr) {
+                section(ui, p, &t("gatt.write"), |ui| {
+                    write_editor(ui, p, page, info, chr, rt, actions);
+                });
+            }
+
+            if !can_read(chr)
+                && !can_subscribe(chr)
+                && let Some(e) = rt.and_then(|r| r.last_error.as_ref())
+            {
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(12, 6))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} ({}): {}",
+                                t("gatt.lastError"),
+                                e.op.as_str(),
+                                e.message
+                            ))
+                            .size(11.0)
+                            .color(p.err),
+                        );
+                    });
+            }
+
+            section(ui, p, &t("gatt.descriptors"), |ui| {
+                if chr.descriptors.is_empty() {
+                    faint(ui, p, t("gatt.noDescriptors"), 12.0);
+                }
+                for d in &chr.descriptors {
+                    descriptor_row(ui, p, page, model, address, chr, d, actions);
+                }
+            });
+
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        faint(ui, p, t("gatt.parserHint"), 11.0);
+                        if ui
+                            .add(
+                                egui::Label::new(
+                                    RichText::new(t("gatt.openDefs")).size(11.0).color(p.accent),
+                                )
+                                .sense(egui::Sense::click()),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            actions.push(Action::Goto(Tab::Defs));
+                        }
+                    });
+                });
+        });
+}
+
+fn header(
+    ui: &mut Ui,
+    p: &Palette,
+    service: &GattService,
+    chr: &GattCharacteristic,
+    actions: &mut Vec<Action>,
+) {
+    let name = uuid_name(&chr.uuid, GattNameKind::Characteristic)
+        .or_else(|| chr.user_description.clone())
+        .unwrap_or_else(|| t("gatt.unknownCharacteristic").into_owned());
+    let service_name = uuid_name(&service.uuid, GattNameKind::Service)
+        .unwrap_or_else(|| t("gatt.unknownService").into_owned());
+    egui::Frame::NONE
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(RichText::new(&name).size(15.0).strong().color(p.fg));
+            if let Some(d) = chr.user_description.as_deref().filter(|d| *d != name) {
+                ui.label(RichText::new(format!("“{d}”")).size(12.0).color(p.fg_muted));
+            }
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.add(
+                    egui::Label::new(RichText::new(&chr.uuid).font(mono(11.0)).color(p.fg_faint))
+                        .selectable(true),
+                );
+                if icons::icon_button(ui, Icon::Copy, &t("gatt.copyUuid"), false).clicked() {
+                    actions.push(Action::Copy(chr.uuid.clone()));
+                }
+                ui.label(
+                    RichText::new(format!(
+                        "{} {}",
+                        t("gatt.handle"),
+                        format_handle(chr.handle)
+                    ))
+                    .font(mono(11.0))
+                    .color(p.fg_faint),
+                );
+            });
+            ui.label(
+                RichText::new(format!(
+                    "{}: {} · {}",
+                    t("gatt.service"),
+                    service_name,
+                    short_uuid(&service.uuid)
+                ))
+                .size(11.0)
+                .color(p.fg_faint),
+            );
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for prop in sorted_properties(&chr.properties) {
+                    neutral_badge(ui, p, &t(&prop_key(prop)));
+                }
+            });
+        });
+    let y = ui.cursor().top();
+    ui.painter()
+        .hline(ui.max_rect().x_range(), y, Stroke::new(1.0, p.line));
+}
+
+fn subscribe_control(
+    ui: &mut Ui,
+    p: &Palette,
+    page: &GattPage,
+    model: &Model,
+    address: &str,
+    chr: &GattCharacteristic,
+    actions: &mut Vec<Action>,
+) {
+    let busy = page.ops.iter().find_map(|o| match o.req {
+        Req::Subscribe { handle, mode } if o.address == address && handle == chr.handle => {
+            Some(mode)
+        }
+        _ => None,
+    });
+    let mode = model.conn.subscription(address, chr.handle);
+    let enabled = busy.is_none();
+    let items = [
+        (
+            SubscribeMode::None,
+            t("gatt.subMode.none").into_owned(),
+            enabled,
+        ),
+        (
+            SubscribeMode::Notify,
+            t("gatt.subMode.notify").into_owned(),
+            enabled && has(chr, CharProperty::Notify),
+        ),
+        (
+            SubscribeMode::Indicate,
+            t("gatt.subMode.indicate").into_owned(),
+            enabled && has(chr, CharProperty::Indicate),
+        ),
+    ];
+    if let Some(m) = bits::segmented(ui, busy.unwrap_or(mode), &items) {
+        actions.push(Action::Run(
+            address.to_owned(),
+            Req::Subscribe {
+                handle: chr.handle,
+                mode: m,
+            },
+        ));
+    }
+    if busy.is_some() {
+        faint(ui, p, t("common.loading"), 12.0);
+    }
+}
+
+fn value_view(
+    ui: &mut Ui,
+    p: &Palette,
+    model: &Model,
+    chr: &GattCharacteristic,
+    rt: Option<&CharRuntime>,
+) {
+    let Some((rt, value, ts)) = rt.and_then(|r| Some((r, r.value.as_deref()?, r.ts_ms?))) else {
+        faint(ui, p, t("gatt.noValue"), 12.0);
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        if let Some(op) = rt.op {
+            let color = match op {
+                LogOp::Read => p.info,
+                LogOp::Notify | LogOp::Indicate => p.rx,
+                _ => p.fg_muted,
+            };
+            badge(ui, op.as_str(), color);
+        }
+        let meta = format!(
+            "{}  ·  {}  ·  ",
+            format_time(ts),
+            t_with(
+                "gatt.bytes",
+                &[("count", &hex_byte_length(value).to_string())]
+            ),
+        );
+        ui.label(RichText::new(meta).font(mono(11.5)).color(p.fg_muted));
+        ui.label(
+            RichText::new(t_with(
+                "gatt.valueCount",
+                &[("count", &rt.count.to_string())],
+            ))
+            .size(11.5)
+            .color(p.fg_muted),
+        )
+        .on_hover_text(t("gatt.valueCountHint"));
+    });
+
+    let width = if ui.available_width() >= DUMP_WIDE_MIN_W {
+        DUMP_WIDE
+    } else {
+        DUMP_NARROW
+    };
+    let rows = hex_dump(value, width);
+    egui::Frame::NONE
+        .fill(p.surface_2)
+        .stroke(Stroke::new(1.0, p.line))
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(egui::Margin::same(6))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            if rows.is_empty() {
+                ui.label(RichText::new("—").font(mono(12.0)).color(p.fg_faint));
+            }
+            let font = mono(12.0);
+            for r in &rows {
+                let mut job = egui::text::LayoutJob::default();
+                let fmt = |c| egui::TextFormat::simple(font.clone(), c);
+                job.append(&r.offset_text, 0.0, fmt(p.fg_faint));
+                job.append(&r.bytes_padded(width), 12.0, fmt(p.fg));
+                job.append(&r.ascii, 12.0, fmt(p.fg_muted));
+                ui.add(egui::Label::new(job).extend().selectable(true));
+            }
+            if let Some(text) = printable_text(value).filter(|s| *s != hex_to_ascii(value)) {
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("UTF-8").size(11.0).color(p.fg_faint));
+                    ui.add(
+                        egui::Label::new(RichText::new(text).size(12.0).color(p.fg_muted))
+                            .wrap()
+                            .selectable(true),
+                    );
+                });
+            }
+        });
+    match decoded(model, chr, rt).filter(|d| !d.is_empty()) {
+        Some(fields) => {
+            egui::Frame::NONE
+                .stroke(Stroke::new(1.0, p.line))
+                .corner_radius(CornerRadius::same(2))
+                .inner_margin(egui::Margin::same(6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    decoded_table(ui, p, &fields);
+                });
+        }
+        None => {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(t("gatt.noParser"))
+                        .size(11.0)
+                        .color(p.fg_faint),
+                )
+                .wrap(),
+            );
+        }
+    }
+}
+
+fn history(ui: &mut Ui, p: &Palette, page: &mut GattPage, rt: Option<&CharRuntime>) {
+    let Some(rt) = rt.filter(|r| r.history.len() >= 2) else {
+        return;
+    };
+    ui.add_space(4.0);
+    let arrow = if page.history_open { "▾" } else { "▸" };
+    let label = format!(
+        "{arrow} {}",
+        t_with("gatt.history", &[("count", &rt.history.len().to_string())])
+    );
+    if ui
+        .add(egui::Button::new(RichText::new(label).size(12.0).color(p.fg_muted)).frame(false))
+        .clicked()
+    {
+        page.history_open = !page.history_open;
+    }
+    if !page.history_open {
+        return;
+    }
+    egui::Frame::NONE
+        .stroke(Stroke::new(1.0, p.line))
+        .corner_radius(CornerRadius::same(2))
+        .inner_margin(egui::Margin::symmetric(6, 4))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical()
+                .id_salt("gatt_history")
+                .max_height(190.0)
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    for h in rt.history.iter().rev() {
+                        let mut job = egui::text::LayoutJob::default();
+                        let font = mono(11.0);
+                        let fmt = |c| egui::TextFormat::simple(font.clone(), c);
+                        let op_color = if h.op == LogOp::Read { p.info } else { p.rx };
+                        job.append(&format_time(h.ts_ms), 0.0, fmt(p.fg_faint));
+                        job.append(&format!("{:<9}", h.op.as_str()), 8.0, fmt(op_color));
+                        let v = format_hex(&h.value, Some(32));
+                        job.append(if v.is_empty() { "—" } else { &v }, 4.0, fmt(p.fg));
+                        ui.add(egui::Label::new(job).truncate());
+                    }
+                });
+        });
+}
+
+fn write_editor(
+    ui: &mut Ui,
+    p: &Palette,
+    page: &mut GattPage,
+    info: &ConnectionInfo,
+    chr: &GattCharacteristic,
+    rt: Option<&CharRuntime>,
+    actions: &mut Vec<Action>,
+) {
+    let address = &info.address;
+    let has_wr = has(chr, CharProperty::Write);
+    let has_wnr = has(chr, CharProperty::WriteWithoutResponse);
+    let busy = page.busy(
+        address,
+        |r| matches!(r, Req::Write { handle, .. } if *handle == chr.handle),
+    );
+    let draft = page
+        .drafts
+        .entry((address.clone(), chr.handle))
+        .or_insert_with(|| Draft {
+            format: ValueFormat::Hex,
+            text: String::new(),
+            with_response: has_wr,
+        });
+    let with_response = if has_wr && has_wnr {
+        draft.with_response
+    } else {
+        has_wr
+    };
+    let parsed = parse_value_input(&draft.text, draft.format, ParseValueOptions::default());
+    let latest = rt.and_then(|r| r.value.clone());
+
+    ui.horizontal(|ui| {
+        let items: Vec<_> = ValueFormat::ALL
+            .iter()
+            .map(|&f| (f, t(&format!("gatt.format.{}", f.id())).into_owned(), true))
+            .collect();
+        if let Some(f) = bits::segmented(ui, draft.format, &items) {
+            if let Ok(v) = &parsed {
+                draft.text = format_value_as(&v.hex, f);
+            }
+            draft.format = f;
+        }
+        ui.add_space(6.0);
+        if has_wr && has_wnr {
+            ui.checkbox(
+                &mut draft.with_response,
+                RichText::new(t("gatt.withResponse")).size(12.0),
+            );
+        } else {
+            let key = if with_response {
+                "gatt.withResponse"
+            } else {
+                "gatt.withoutResponse"
+            };
+            faint(ui, p, t(key), 12.0);
+        }
+        if let Some(v) = &latest {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if icons::icon_button(ui, Icon::Download, &t("gatt.loadLatest"), false).clicked() {
+                    draft.text = format_value_as(v, draft.format);
+                }
+            });
+        }
+    });
+    // The parse result after a format switch / "load latest".
+    let parsed = parse_value_input(&draft.text, draft.format, ParseValueOptions::default());
+
+    let mut submit = false;
+    let invalid = !draft.text.is_empty() && parsed.is_err();
+    ui.horizontal(|ui| {
+        let label = if busy {
+            t("common.loading")
+        } else {
+            t("gatt.write")
+        };
+        let btn_w = 80.0;
+        let mut edit = egui::TextEdit::singleline(&mut draft.text)
+            .font(mono(12.5))
+            .hint_text(t(&format!("gatt.writePlaceholder.{}", draft.format.id())))
+            .desired_width((ui.available_width() - btn_w).max(120.0));
+        if invalid {
+            edit = edit.text_color(p.err);
+        }
+        let resp = ui.add(edit);
+        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            submit = true;
+            resp.request_focus();
+        }
+        let icon = if busy { Icon::LoaderCircle } else { Icon::Send };
+        if icons::button(
+            ui,
+            ButtonKind::Primary,
+            Some(icon),
+            &label,
+            parsed.is_ok() && !busy,
+        )
+        .clicked()
+        {
+            submit = true;
+        }
+    });
+    if submit
+        && !busy
+        && let Ok(v) = &parsed
+    {
+        actions.push(Action::Run(
+            address.clone(),
+            Req::Write {
+                handle: chr.handle,
+                value: v.hex.clone(),
+                with_response,
+            },
+        ));
+    }
+
+    ui.horizontal_wrapped(|ui| {
+        match &parsed {
+            Err(e) if !draft.text.is_empty() => {
+                ui.label(RichText::new(input_error_text(e)).size(11.0).color(p.err));
+            }
+            Ok(v) => {
+                ui.label(
+                    RichText::new(format!(
+                        "{} · {}",
+                        t_with("gatt.bytes", &[("count", &v.length.to_string())]),
+                        format_hex(&v.hex, Some(24))
+                    ))
+                    .font(mono(11.0))
+                    .color(p.fg_faint),
+                );
+            }
+            Err(_) => {
+                faint(
+                    ui,
+                    p,
+                    t(&format!("gatt.formatHint.{}", draft.format.id())),
+                    11.0,
+                );
+            }
+        }
+        if let (false, Ok(v), Some(mtu)) = (with_response, &parsed, info.mtu)
+            && v.length > usize::from(mtu).saturating_sub(3)
+        {
+            let max = usize::from(mtu).saturating_sub(3).to_string();
+            ui.label(
+                RichText::new(t_with("gatt.exceedsMtu", &[("max", &max)]))
+                    .size(11.0)
+                    .color(p.warn),
+            );
+        }
+    });
+
+    if let Some(w) = rt.and_then(|r| r.last_write.as_ref()) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(
+                RichText::new(t("gatt.lastWrite"))
+                    .size(11.0)
+                    .color(p.fg_muted),
+            );
+            ui.label(
+                RichText::new(format_time(w.ts_ms))
+                    .font(mono(11.0))
+                    .color(p.fg_faint),
+            );
+            let v = format_hex(&w.value, Some(24));
+            ui.label(
+                RichText::new(if v.is_empty() { "—".to_owned() } else { v })
+                    .font(mono(11.0))
+                    .color(p.tx),
+            );
+            match w.ok {
+                None => neutral_badge(ui, p, &t("gatt.writePending")),
+                Some(true) => badge(ui, &t("gatt.writeOk"), p.ok),
+                Some(false) => badge(ui, &t("gatt.writeFailedShort"), p.err),
+            };
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn descriptor_row(
+    ui: &mut Ui,
+    p: &Palette,
+    page: &mut GattPage,
+    model: &Model,
+    address: &str,
+    chr: &GattCharacteristic,
+    d: &GattDescriptor,
+    actions: &mut Vec<Action>,
+) {
+    let key = (address.to_owned(), d.handle);
+    let value = model.conn.desc_value(address, d.handle);
+    let reading = page.busy(
+        address,
+        |r| matches!(r, Req::DescRead { desc, .. } if *desc == d.handle),
+    );
+    let writing = page.busy(
+        address,
+        |r| matches!(r, Req::DescWrite { desc, .. } if *desc == d.handle),
+    );
+    let editing = page.desc_edit.contains_key(&key);
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let name = uuid_name(&d.uuid, GattNameKind::Descriptor)
+                .unwrap_or_else(|| t("gatt.unknownDescriptor").into_owned());
+            ui.label(RichText::new(name).size(12.5).color(p.fg));
+            ui.label(
+                RichText::new(format!(
+                    "{} · {}",
+                    short_uuid(&d.uuid),
+                    format_handle(d.handle)
+                ))
+                .font(mono(10.5))
+                .color(p.fg_faint),
+            )
+            .on_hover_text(&d.uuid);
+        });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Small icon button, pressed while editing.
+            if icons::icon_button(ui, Icon::PenLine, &t("gatt.writeDescriptor"), editing).clicked()
+            {
+                if editing {
+                    page.desc_edit.remove(&key);
+                } else {
+                    page.desc_edit.insert(key.clone(), String::new());
+                }
+            }
+            let label = if reading {
+                t("common.loading")
+            } else {
+                t("gatt.read")
+            };
+            let icon = if reading {
+                Icon::LoaderCircle
+            } else {
+                Icon::BookOpen
+            };
+            if icons::button(ui, ButtonKind::Default, Some(icon), &label, !reading).clicked() {
+                actions.push(Action::Run(
+                    address.to_owned(),
+                    Req::DescRead {
+                        char_handle: chr.handle,
+                        desc: d.handle,
+                    },
+                ));
+            }
+        });
+    });
+    if let Some(v) = value {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let hex = format_hex(&v.value, None);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(if hex.is_empty() {
+                        "—".to_owned()
+                    } else {
+                        hex
+                    })
+                    .font(mono(12.0))
+                    .color(p.fg),
+                )
+                .selectable(true),
+            );
+            match describe_descriptor(&d.uuid, &v.value) {
+                Some(DescriptorMeaning::Cccd { notify, indicate }) => {
+                    let on_off = |b: bool| if b { t("common.on") } else { t("common.off") };
+                    ui.label(
+                        RichText::new(t_with(
+                            "gatt.cccdState",
+                            &[("notify", &on_off(notify)), ("indicate", &on_off(indicate))],
+                        ))
+                        .size(12.0)
+                        .color(p.fg_muted),
+                    );
+                }
+                Some(DescriptorMeaning::Text(s)) => {
+                    ui.label(RichText::new(format!("“{s}”")).size(12.0).color(p.fg_muted));
+                }
+                None => {}
+            }
+            ui.label(
+                RichText::new(format_time(v.ts_ms))
+                    .font(mono(10.5))
+                    .color(p.fg_faint),
+            );
+        });
+    }
+    if let Some(text) = page.desc_edit.get_mut(&key) {
+        let opts = ParseValueOptions {
+            allow_empty: true,
+            ..Default::default()
+        };
+        let parsed = parse_value_input(text, ValueFormat::Hex, opts);
+        let mut submit = false;
+        let invalid = !text.is_empty() && parsed.is_err();
+        ui.horizontal(|ui| {
+            let mut edit = egui::TextEdit::singleline(text)
+                .font(mono(12.0))
+                .hint_text(t("gatt.writePlaceholder.hex"))
+                .desired_width((ui.available_width() - 80.0).max(100.0));
+            if invalid {
+                edit = edit.text_color(p.err);
+            }
+            let resp = ui.add(edit);
+            if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                submit = true;
+            }
+            let label = if writing {
+                t("common.loading")
+            } else {
+                t("gatt.write")
+            };
+            let icon = if writing {
+                Icon::LoaderCircle
+            } else {
+                Icon::Send
+            };
+            if icons::button(
+                ui,
+                ButtonKind::Primary,
+                Some(icon),
+                &label,
+                parsed.is_ok() && !writing,
+            )
+            .clicked()
+            {
+                submit = true;
+            }
+        });
+        match &parsed {
+            Err(e) if !text.is_empty() => {
+                ui.label(RichText::new(input_error_text(e)).size(11.0).color(p.err));
+            }
+            Ok(v) if submit && !writing => actions.push(Action::Run(
+                address.to_owned(),
+                Req::DescWrite {
+                    char_handle: chr.handle,
+                    desc: d.handle,
+                    value: v.hex.clone(),
+                },
+            )),
+            _ => {}
+        }
+    }
+    ui.add_space(2.0);
+    let y = ui.cursor().top();
+    ui.painter().hline(
+        ui.max_rect().x_range(),
+        y,
+        Stroke::new(1.0, p.line.gamma_multiply(0.5)),
+    );
+    ui.add_space(2.0);
+}

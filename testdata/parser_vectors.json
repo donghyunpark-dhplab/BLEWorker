@@ -1,0 +1,6122 @@
+{
+  "comment": "Conformance vectors for the parser: crates/ble-core/src/parser.rs (decode/select) must produce exactly `expect`. `error` is compared null vs non-null only (message wording is not fixed). Hex inputs are tolerant (spaces allowed); `raw` is canonical uppercase. Every decode vector's `def` must pass validation (`parser::validate` without errors); a vector that deliberately decodes an unsaveable definition (robustness on unvalidated input) is marked `\"invalid\": true`, and then validation must reject it.",
+  "decode": [
+    {
+      "name": "u8 basic",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "7F",
+      "expect": [
+        {
+          "name": "a",
+          "value": "127",
+          "raw": "7F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u8 max",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "255",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i8 min",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8"
+          }
+        ]
+      },
+      "hex": "80",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-128",
+          "raw": "80",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i8 minus one",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8"
+          }
+        ]
+      },
+      "hex": "FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-1",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i8 max",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8"
+          }
+        ]
+      },
+      "hex": "7F",
+      "expect": [
+        {
+          "name": "a",
+          "value": "127",
+          "raw": "7F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u16 le, raw keeps wire order",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u16"
+          }
+        ]
+      },
+      "hex": "34 12",
+      "expect": [
+        {
+          "name": "a",
+          "value": "4660",
+          "raw": "3412",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u16 be (definition endian)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u16"
+          }
+        ]
+      },
+      "hex": "12 34",
+      "expect": [
+        {
+          "name": "a",
+          "value": "4660",
+          "raw": "1234",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u16 per-field be overrides le definition",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u16",
+            "endian": "be"
+          },
+          {
+            "name": "b",
+            "type": "u16"
+          }
+        ]
+      },
+      "hex": "12 34 34 12",
+      "expect": [
+        {
+          "name": "a",
+          "value": "4660",
+          "raw": "1234",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "4660",
+          "raw": "3412",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u16 per-field le overrides be definition",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u16",
+            "endian": "le"
+          },
+          {
+            "name": "b",
+            "type": "u16"
+          }
+        ]
+      },
+      "hex": "34 12 12 34",
+      "expect": [
+        {
+          "name": "a",
+          "value": "4660",
+          "raw": "3412",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "4660",
+          "raw": "1234",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "endian is irrelevant for 1-byte types",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "endian": "be"
+          },
+          {
+            "name": "b",
+            "type": "i8",
+            "endian": "le"
+          }
+        ]
+      },
+      "hex": "01 FE",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "-2",
+          "raw": "FE",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i16 le min and minus one",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i16"
+          },
+          {
+            "name": "b",
+            "type": "i16"
+          }
+        ]
+      },
+      "hex": "00 80 FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-32768",
+          "raw": "0080",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "-1",
+          "raw": "FFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i16 be positive",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i16"
+          }
+        ]
+      },
+      "hex": "7F FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "32767",
+          "raw": "7FFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u24 le",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u24"
+          }
+        ]
+      },
+      "hex": "01 02 03",
+      "expect": [
+        {
+          "name": "a",
+          "value": "197121",
+          "raw": "010203",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u24 be",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u24"
+          }
+        ]
+      },
+      "hex": "01 02 03",
+      "expect": [
+        {
+          "name": "a",
+          "value": "66051",
+          "raw": "010203",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i24 le min and max",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i24"
+          },
+          {
+            "name": "b",
+            "type": "i24"
+          }
+        ]
+      },
+      "hex": "00 00 80 FF FF 7F",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-8388608",
+          "raw": "000080",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "8388607",
+          "raw": "FFFF7F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i24 be minus two",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i24"
+          }
+        ]
+      },
+      "hex": "FF FF FE",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-2",
+          "raw": "FFFFFE",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u32 le max",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u32"
+          }
+        ]
+      },
+      "hex": "FF FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "4294967295",
+          "raw": "FFFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u32 be",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u32"
+          }
+        ]
+      },
+      "hex": "DE AD BE EF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "3735928559",
+          "raw": "DEADBEEF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i32 le min",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i32"
+          }
+        ]
+      },
+      "hex": "00 00 00 80",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-2147483648",
+          "raw": "00000080",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i32 le minus two",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i32"
+          }
+        ]
+      },
+      "hex": "FE FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-2",
+          "raw": "FEFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u64 le max (exact, beyond 2^53)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64"
+          }
+        ]
+      },
+      "hex": "FF FF FF FF FF FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "18446744073709551615",
+          "raw": "FFFFFFFFFFFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u64 le 2^53+1 is exact",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64"
+          }
+        ]
+      },
+      "hex": "01 00 00 00 00 00 20 00",
+      "expect": [
+        {
+          "name": "a",
+          "value": "9007199254740993",
+          "raw": "0100000000002000",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u64 be",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64"
+          }
+        ]
+      },
+      "hex": "01 23 45 67 89 AB CD EF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "81985529216486895",
+          "raw": "0123456789ABCDEF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i64 le min",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i64"
+          }
+        ]
+      },
+      "hex": "00 00 00 00 00 00 00 80",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-9223372036854775808",
+          "raw": "0000000000000080",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i64 le -(2^53+1) is exact",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i64"
+          }
+        ]
+      },
+      "hex": "FF FF FF FF FF FF DF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-9007199254740993",
+          "raw": "FFFFFFFFFFFFDFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i64 be max",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i64"
+          }
+        ]
+      },
+      "hex": "7F FF FF FF FF FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "9223372036854775807",
+          "raw": "7FFFFFFFFFFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u8 nibbles via at + mask/shift",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "hi",
+            "type": "u8",
+            "at": 0,
+            "mask": 240,
+            "shift": 4
+          },
+          {
+            "name": "lo",
+            "type": "u8",
+            "at": 0,
+            "mask": 15
+          }
+        ]
+      },
+      "hex": "A5",
+      "expect": [
+        {
+          "name": "hi",
+          "value": "10",
+          "raw": "A5",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "lo",
+          "value": "5",
+          "raw": "A5",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u16 le middle bits",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u16",
+            "mask": 4080,
+            "shift": 4
+          }
+        ]
+      },
+      "hex": "34 12",
+      "expect": [
+        {
+          "name": "a",
+          "value": "35",
+          "raw": "3412",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u16 be shift only",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u16",
+            "shift": 15
+          }
+        ]
+      },
+      "hex": "80 01",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1",
+          "raw": "8001",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "mask bits above the field width are ignored (unsigned)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "mask": 65535
+          }
+        ]
+      },
+      "hex": "AB",
+      "expect": [
+        {
+          "name": "a",
+          "value": "171",
+          "raw": "AB",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "mask 0 gives 0",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "mask": 0
+          },
+          {
+            "name": "b",
+            "type": "i8",
+            "mask": 0
+          }
+        ]
+      },
+      "hex": "FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "0",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "0",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "shift by the full width gives 0 (unvalidated input must not crash)",
+      "invalid": true,
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "shift": 8
+          }
+        ]
+      },
+      "hex": "FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "0",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "signed shift only = arithmetic shift",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i16",
+            "shift": 4
+          }
+        ]
+      },
+      "hex": "00 FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-16",
+          "raw": "00FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "signed shift only, positive",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i16",
+            "shift": 4
+          }
+        ]
+      },
+      "hex": "F0 7F",
+      "expect": [
+        {
+          "name": "a",
+          "value": "2047",
+          "raw": "F07F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "signed mask = signed bitfield (4-bit -1)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8",
+            "mask": 15
+          }
+        ]
+      },
+      "hex": "FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-1",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "signed mask = signed bitfield (4-bit -8)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8",
+            "mask": 15
+          }
+        ]
+      },
+      "hex": "08",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-8",
+          "raw": "08",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "signed mask = signed bitfield (4-bit +7)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8",
+            "mask": 15
+          }
+        ]
+      },
+      "hex": "F7",
+      "expect": [
+        {
+          "name": "a",
+          "value": "7",
+          "raw": "F7",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "signed 12-bit field in the upper bits of an i16",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "neg",
+            "type": "i16",
+            "mask": 65520,
+            "shift": 4
+          },
+          {
+            "name": "pos",
+            "type": "i16",
+            "mask": 65520,
+            "shift": 4
+          }
+        ]
+      },
+      "hex": "00 80 F0 7F",
+      "expect": [
+        {
+          "name": "neg",
+          "value": "-2048",
+          "raw": "0080",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "pos",
+          "value": "2047",
+          "raw": "F07F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "signed mask wider than the field is clipped to the field",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8",
+            "mask": 65535
+          }
+        ]
+      },
+      "hex": "FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-1",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u64 mask/shift beyond 2^32 (bits 32..52, bits 53+ masked off)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "mask": 9007194959773696,
+            "shift": 32
+          }
+        ]
+      },
+      "hex": "EF BE AD DE 78 56 34 12",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1332856",
+          "raw": "EFBEADDE78563412",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i64 signed bitfield in the upper half (21 bits at 32..52, sign bit 52; bit 63 masked off)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i64",
+            "mask": 9007194959773696,
+            "shift": 32
+          }
+        ]
+      },
+      "hex": "00 00 00 00 FE FF 1F 80",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-2",
+          "raw": "00000000FEFF1F80",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u64 mask 2^53-1 (largest allowed mask) keeps the low 53 bits",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "mask": 9007199254740991
+          }
+        ]
+      },
+      "hex": "FF FF FF FF FF FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "9007199254740991",
+          "raw": "FFFFFFFFFFFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "u64 mask 2^53-1 drops bits 53..63",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "mask": 9007199254740991,
+            "shift": 0
+          }
+        ]
+      },
+      "hex": "01 00 00 00 00 00 E0 FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1",
+          "raw": "010000000000E0FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i64 mask 2^53-1 is a signed 53-bit bitfield",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i64",
+            "mask": 9007199254740991
+          }
+        ]
+      },
+      "hex": "00 00 00 00 00 00 10 00",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-4503599627370496",
+          "raw": "0000000000001000",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "i16 scale 0.01 with unit",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "temp",
+            "type": "i16",
+            "scale": 0.01,
+            "unit": "°C"
+          }
+        ]
+      },
+      "hex": "2A 09",
+      "expect": [
+        {
+          "name": "temp",
+          "value": "23.46",
+          "raw": "2A09",
+          "unit": "°C",
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "scale + offset without float noise",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "scale": 0.1,
+            "offset": 1
+          }
+        ]
+      },
+      "hex": "03",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1.3",
+          "raw": "03",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "scaled integer result prints without decimals",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "scale": 0.5
+          }
+        ]
+      },
+      "hex": "32",
+      "expect": [
+        {
+          "name": "a",
+          "value": "25",
+          "raw": "32",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "negative scaled result",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8",
+            "scale": 0.5,
+            "offset": -40
+          }
+        ]
+      },
+      "hex": "FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-40.5",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "offset only",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "offset": -40
+          }
+        ]
+      },
+      "hex": "00",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-40",
+          "raw": "00",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "scale 1 / offset 0 = no scaling, u64 stays exact",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "scale": 1,
+            "offset": 0
+          }
+        ]
+      },
+      "hex": "FF FF FF FF FF FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "18446744073709551615",
+          "raw": "FFFFFFFFFFFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "scaled u64 beyond 2^53 goes through f64, 12 significant digits",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "scale": 2
+          }
+        ]
+      },
+      "hex": "01 00 00 00 00 00 20 00",
+      "expect": [
+        {
+          "name": "a",
+          "value": "18014398509500000",
+          "raw": "0100000000002000",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "scaled integer rounds to 12 significant digits",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "scale": 0.3333333333333333
+          }
+        ]
+      },
+      "hex": "01",
+      "expect": [
+        {
+          "name": "a",
+          "value": "0.333333333333",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "scaled tiny value uses exponent notation below 1e-6",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "scale": 1e-7
+          }
+        ]
+      },
+      "hex": "01",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1e-7",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "1e-6 still prints as a plain decimal",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "scale": 0.000001
+          }
+        ]
+      },
+      "hex": "01",
+      "expect": [
+        {
+          "name": "a",
+          "value": "0.000001",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "huge scaled value uses exponent notation from 1e21",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "scale": 1000
+          }
+        ]
+      },
+      "hex": "FF FF FF FF FF FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1.84467440737e+22",
+          "raw": "FFFFFFFFFFFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "rounding tie goes away from zero (positive)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "scale": 0.5
+          }
+        ]
+      },
+      "hex": "01 D0 ED 90 2E 00 00 00",
+      "expect": [
+        {
+          "name": "a",
+          "value": "100000000001",
+          "raw": "01D0ED902E000000",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "rounding tie goes away from zero (negative)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i64",
+            "scale": 0.5
+          }
+        ]
+      },
+      "hex": "FF 2F 12 6F D1 FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "-100000000001",
+          "raw": "FF2F126FD1FFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "enumMap hit and miss",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "enumMap": {
+              "0": "Off",
+              "1": "On"
+            }
+          },
+          {
+            "name": "b",
+            "type": "u8",
+            "enumMap": {
+              "0": "Off",
+              "1": "On"
+            }
+          }
+        ]
+      },
+      "hex": "01 07",
+      "expect": [
+        {
+          "name": "a",
+          "value": "On",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "7",
+          "raw": "07",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "enumMap applies after mask",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "mask": 3,
+            "enumMap": {
+              "2": "Two"
+            }
+          }
+        ]
+      },
+      "hex": "FE",
+      "expect": [
+        {
+          "name": "a",
+          "value": "Two",
+          "raw": "FE",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "enumMap wins over scaling; miss falls back to scaled value",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8",
+            "scale": 2,
+            "enumMap": {
+              "-1": "minus"
+            }
+          },
+          {
+            "name": "b",
+            "type": "i8",
+            "scale": 2,
+            "enumMap": {
+              "-1": "minus"
+            }
+          }
+        ]
+      },
+      "hex": "FF 02",
+      "expect": [
+        {
+          "name": "a",
+          "value": "minus",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "4",
+          "raw": "02",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "enumMap miss with fractional scaling",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "scale": 0.5,
+            "enumMap": {
+              "1": "one"
+            }
+          }
+        ]
+      },
+      "hex": "03",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1.5",
+          "raw": "03",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "enumMap key beyond 2^53",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u64",
+            "enumMap": {
+              "18446744073709551615": "invalid"
+            }
+          }
+        ]
+      },
+      "hex": "FF FF FF FF FF FF FF FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "invalid",
+          "raw": "FFFFFFFFFFFFFFFF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "enumMap on a signed bitfield uses the signed value",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "i8",
+            "mask": 15,
+            "enumMap": {
+              "-1": "unknown"
+            }
+          }
+        ]
+      },
+      "hex": "0F",
+      "expect": [
+        {
+          "name": "a",
+          "value": "unknown",
+          "raw": "0F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "unit on every kind of field",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "n",
+            "type": "u8",
+            "unit": "V"
+          },
+          {
+            "name": "t",
+            "type": "utf8",
+            "length": 1,
+            "unit": "txt"
+          },
+          {
+            "name": "h",
+            "type": "hex",
+            "unit": ""
+          }
+        ]
+      },
+      "hex": "01 41 02",
+      "expect": [
+        {
+          "name": "n",
+          "value": "1",
+          "raw": "01",
+          "unit": "V",
+          "error": null
+        },
+        {
+          "name": "t",
+          "value": "A",
+          "raw": "41",
+          "unit": "txt",
+          "error": null
+        },
+        {
+          "name": "h",
+          "value": "02",
+          "raw": "02",
+          "unit": "",
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 le",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32"
+          }
+        ]
+      },
+      "hex": "C3 F5 48 40",
+      "expect": [
+        {
+          "name": "f",
+          "value": "3.14",
+          "raw": "C3F54840",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 be (per-field)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32",
+            "endian": "be"
+          }
+        ]
+      },
+      "hex": "40 48 F5 C3",
+      "expect": [
+        {
+          "name": "f",
+          "value": "3.14",
+          "raw": "4048F5C3",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f64 le",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "d",
+            "type": "f64"
+          }
+        ]
+      },
+      "hex": "1F 85 EB 51 B8 1E 09 40",
+      "expect": [
+        {
+          "name": "d",
+          "value": "3.14",
+          "raw": "1F85EB51B81E0940",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f64 be pi, 15 significant digits",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "be",
+        "fields": [
+          {
+            "name": "d",
+            "type": "f64"
+          }
+        ]
+      },
+      "hex": "40 09 21 FB 54 44 2D 18",
+      "expect": [
+        {
+          "name": "d",
+          "value": "3.14159265358979",
+          "raw": "400921FB54442D18",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 one third, 7 significant digits",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32"
+          }
+        ]
+      },
+      "hex": "AB AA AA 3E",
+      "expect": [
+        {
+          "name": "f",
+          "value": "0.3333333",
+          "raw": "ABAAAA3E",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 integral value",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32"
+          }
+        ]
+      },
+      "hex": "00 00 80 3F",
+      "expect": [
+        {
+          "name": "f",
+          "value": "1",
+          "raw": "0000803F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 integral value prints exactly",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32"
+          }
+        ]
+      },
+      "hex": "A3 79 EB 4C",
+      "expect": [
+        {
+          "name": "f",
+          "value": "123456792",
+          "raw": "A379EB4C",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 negative zero prints 0",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32"
+          }
+        ]
+      },
+      "hex": "00 00 00 80",
+      "expect": [
+        {
+          "name": "f",
+          "value": "0",
+          "raw": "00000080",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 NaN / Infinity / -Infinity",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "f32"
+          },
+          {
+            "name": "b",
+            "type": "f32"
+          },
+          {
+            "name": "c",
+            "type": "f32"
+          }
+        ]
+      },
+      "hex": "00 00 C0 7F 00 00 80 7F 00 00 80 FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "NaN",
+          "raw": "0000C07F",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "Infinity",
+          "raw": "0000807F",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "c",
+          "value": "-Infinity",
+          "raw": "000080FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 scale and offset",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "f32",
+            "scale": 2
+          },
+          {
+            "name": "b",
+            "type": "f32",
+            "offset": 0.1
+          }
+        ]
+      },
+      "hex": "00 00 C0 3F 00 00 C0 3F",
+      "expect": [
+        {
+          "name": "a",
+          "value": "3",
+          "raw": "0000C03F",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "1.6",
+          "raw": "0000C03F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f32 tiny value uses exponent notation",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32"
+          }
+        ]
+      },
+      "hex": "FF E6 DB 2E",
+      "expect": [
+        {
+          "name": "f",
+          "value": "1e-10",
+          "raw": "FFE6DB2E",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f64 1e21 uses exponent notation",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "d",
+            "type": "f64"
+          }
+        ]
+      },
+      "hex": "50 EF E2 D6 E4 1A 4B 44",
+      "expect": [
+        {
+          "name": "d",
+          "value": "1e+21",
+          "raw": "50EFE2D6E41A4B44",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f64 0.1+0.2 shows as 0.3",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "d",
+            "type": "f64"
+          }
+        ]
+      },
+      "hex": "34 33 33 33 33 33 D3 3F",
+      "expect": [
+        {
+          "name": "d",
+          "value": "0.3",
+          "raw": "343333333333D33F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "f64 large integral value prints exactly",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "d",
+            "type": "f64"
+          }
+        ]
+      },
+      "hex": "40 DE 77 83 21 12 DC 42",
+      "expect": [
+        {
+          "name": "d",
+          "value": "123456789012345",
+          "raw": "40DE77832112DC42",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "mask/shift/enumMap are ignored on floats",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "f",
+            "type": "f32",
+            "mask": 0,
+            "shift": 4,
+            "enumMap": {
+              "1": "one"
+            }
+          }
+        ]
+      },
+      "hex": "00 00 80 3F",
+      "expect": [
+        {
+          "name": "f",
+          "value": "1",
+          "raw": "0000803F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "bool zero / one / other non-zero",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "bool"
+          },
+          {
+            "name": "b",
+            "type": "bool"
+          },
+          {
+            "name": "c",
+            "type": "bool"
+          }
+        ]
+      },
+      "hex": "00 01 FF",
+      "expect": [
+        {
+          "name": "a",
+          "value": "false",
+          "raw": "00",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "true",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "c",
+          "value": "true",
+          "raw": "FF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 rest of value",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "48 65 6C 6C 6F",
+      "expect": [
+        {
+          "name": "t",
+          "value": "Hello",
+          "raw": "48656C6C6F",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 with length strips NUL padding, rest continues",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "name",
+            "type": "utf8",
+            "length": 5
+          },
+          {
+            "name": "rest",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "48 69 00 00 00 21 21",
+      "expect": [
+        {
+          "name": "name",
+          "value": "Hi",
+          "raw": "4869000000",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "rest",
+          "value": "!!",
+          "raw": "2121",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 is cut at the first NUL (C string), raw keeps everything",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8",
+            "length": 6
+          },
+          {
+            "name": "n",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "41 42 00 43 44 00 07",
+      "expect": [
+        {
+          "name": "t",
+          "value": "AB",
+          "raw": "414200434400",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "n",
+          "value": "7",
+          "raw": "07",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 starting with NUL is empty",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "00 41",
+      "expect": [
+        {
+          "name": "t",
+          "value": "",
+          "raw": "0041",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "invalid utf8 byte becomes U+FFFD, not an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "41 FF 42",
+      "expect": [
+        {
+          "name": "t",
+          "value": "A�B",
+          "raw": "41FF42",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "truncated multi-byte sequence is one U+FFFD",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "utf8",
+            "length": 2
+          },
+          {
+            "name": "b",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "E2 82 F0 9F 98 41",
+      "expect": [
+        {
+          "name": "a",
+          "value": "�",
+          "raw": "E282",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "�A",
+          "raw": "F09F9841",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "encoded surrogate is three U+FFFD",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "ED A0 80",
+      "expect": [
+        {
+          "name": "t",
+          "value": "���",
+          "raw": "EDA080",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 Korean",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "ED 95 9C EA B8 80",
+      "expect": [
+        {
+          "name": "t",
+          "value": "한글",
+          "raw": "ED959CEAB880",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 leading BOM is kept",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "EF BB BF 41",
+      "expect": [
+        {
+          "name": "t",
+          "value": "﻿A",
+          "raw": "EFBBBF41",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 empty remainder is an empty text, not an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8"
+          },
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "01",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "t",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 length 0 is empty and does not move the cursor",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8",
+            "length": 0
+          },
+          {
+            "name": "a",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "05",
+      "expect": [
+        {
+          "name": "t",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "a",
+          "value": "5",
+          "raw": "05",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "utf8 explicit length beyond the data is an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8",
+            "length": 4
+          }
+        ]
+      },
+      "hex": "41 42",
+      "expect": [
+        {
+          "name": "t",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "hex with length, then rest",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "h",
+            "type": "hex",
+            "length": 3
+          },
+          {
+            "name": "r",
+            "type": "hex"
+          }
+        ]
+      },
+      "hex": "0A 1B 2C 3D",
+      "expect": [
+        {
+          "name": "h",
+          "value": "0A 1B 2C",
+          "raw": "0A1B2C",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "r",
+          "value": "3D",
+          "raw": "3D",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "hex display is uppercase",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "h",
+            "type": "hex"
+          }
+        ]
+      },
+      "hex": "ab cd ef",
+      "expect": [
+        {
+          "name": "h",
+          "value": "AB CD EF",
+          "raw": "ABCDEF",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "hex of an empty value is empty, not an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "h",
+            "type": "hex"
+          }
+        ]
+      },
+      "hex": "",
+      "expect": [
+        {
+          "name": "h",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "skip produces no field but moves the cursor",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "pad",
+            "type": "skip",
+            "length": 2
+          },
+          {
+            "name": "v",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "AA BB 07",
+      "expect": [
+        {
+          "name": "v",
+          "value": "7",
+          "raw": "07",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "skip without length consumes the rest",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "pad",
+            "type": "skip"
+          },
+          {
+            "name": "v",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "AA BB",
+      "expect": [
+        {
+          "name": "v",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "skip beyond the end is silent; at recovers",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "pad",
+            "type": "skip",
+            "length": 9
+          },
+          {
+            "name": "v",
+            "type": "u8",
+            "at": 0
+          }
+        ]
+      },
+      "hex": "AA",
+      "expect": [
+        {
+          "name": "v",
+          "value": "170",
+          "raw": "AA",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "skip length 0 is a no-op",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "pad",
+            "type": "skip",
+            "length": 0
+          },
+          {
+            "name": "v",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "07",
+      "expect": [
+        {
+          "name": "v",
+          "value": "7",
+          "raw": "07",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "skip with at jumps forward",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "pad",
+            "type": "skip",
+            "at": 3,
+            "length": 1
+          },
+          {
+            "name": "v",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "01 02 03 04 05",
+      "expect": [
+        {
+          "name": "v",
+          "value": "5",
+          "raw": "05",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "at is absolute and the cursor moves to that field's end",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "last",
+            "type": "u8",
+            "at": 3
+          },
+          {
+            "name": "next",
+            "type": "u8"
+          },
+          {
+            "name": "first",
+            "type": "u8",
+            "at": 0
+          },
+          {
+            "name": "after",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "01 02 03 04 05",
+      "expect": [
+        {
+          "name": "last",
+          "value": "4",
+          "raw": "04",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "next",
+          "value": "5",
+          "raw": "05",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "first",
+          "value": "1",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "after",
+          "value": "2",
+          "raw": "02",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "at for a rest-of-value text",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u16"
+          },
+          {
+            "name": "t",
+            "type": "utf8",
+            "at": 3
+          }
+        ]
+      },
+      "hex": "01 00 FF 4F 4B",
+      "expect": [
+        {
+          "name": "id",
+          "value": "1",
+          "raw": "0100",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "t",
+          "value": "OK",
+          "raw": "4F4B",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "overlapping fields via at",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "w",
+            "type": "u16",
+            "at": 0
+          },
+          {
+            "name": "hi",
+            "type": "u8",
+            "at": 1
+          }
+        ]
+      },
+      "hex": "34 12",
+      "expect": [
+        {
+          "name": "w",
+          "value": "4660",
+          "raw": "3412",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "hi",
+          "value": "18",
+          "raw": "12",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "length is ignored for fixed-size types",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "length": 4
+          },
+          {
+            "name": "b",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "01 02",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "2",
+          "raw": "02",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "at beyond the end is an error, and so is the next field",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8",
+            "at": 10
+          },
+          {
+            "name": "b",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "01",
+      "expect": [
+        {
+          "name": "a",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        },
+        {
+          "name": "b",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "rest-of-value text at an offset beyond the end is an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "h",
+            "type": "hex",
+            "at": 3
+          }
+        ]
+      },
+      "hex": "01",
+      "expect": [
+        {
+          "name": "h",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "short field errors, keeps its unit; later at field still decodes",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8"
+          },
+          {
+            "name": "b",
+            "type": "u16",
+            "unit": "V"
+          },
+          {
+            "name": "c",
+            "type": "u8",
+            "at": 0
+          }
+        ]
+      },
+      "hex": "01 02",
+      "expect": [
+        {
+          "name": "a",
+          "value": "1",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "b",
+          "value": "",
+          "raw": "",
+          "unit": "V",
+          "error": "any message"
+        },
+        {
+          "name": "c",
+          "value": "1",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "cursor moves past a failed field, so following fields also fail",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u32"
+          },
+          {
+            "name": "b",
+            "type": "u8"
+          }
+        ]
+      },
+      "hex": "01 02 03",
+      "expect": [
+        {
+          "name": "a",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        },
+        {
+          "name": "b",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "short f64 is an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "d",
+            "type": "f64"
+          }
+        ]
+      },
+      "hex": "00 00 00 00 00 00 F0",
+      "expect": [
+        {
+          "name": "d",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "short bool on empty input is an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "b",
+            "type": "bool"
+          }
+        ]
+      },
+      "hex": "",
+      "expect": [
+        {
+          "name": "b",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "empty input: integer fails, following rest-of-value text fails too (cursor at 1)",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "a",
+            "type": "u8"
+          },
+          {
+            "name": "t",
+            "type": "utf8"
+          }
+        ]
+      },
+      "hex": "",
+      "expect": [
+        {
+          "name": "a",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        },
+        {
+          "name": "t",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": "any message"
+        }
+      ]
+    },
+    {
+      "name": "empty input: text first is empty, not an error",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "t",
+            "type": "utf8"
+          },
+          {
+            "name": "h",
+            "type": "hex"
+          }
+        ]
+      },
+      "hex": "",
+      "expect": [
+        {
+          "name": "t",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "h",
+          "value": "",
+          "raw": "",
+          "unit": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "zero fields",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": []
+      },
+      "hex": "01 02",
+      "expect": []
+    },
+    {
+      "name": "zero fields, empty input",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": []
+      },
+      "hex": "",
+      "expect": []
+    },
+    {
+      "name": "realistic heart-rate-like packet",
+      "def": {
+        "id": "p",
+        "name": "vector",
+        "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "ops": [],
+        "endian": "le",
+        "fields": [
+          {
+            "name": "flags",
+            "type": "u8",
+            "mask": 1,
+            "enumMap": {
+              "0": "u8",
+              "1": "u16"
+            }
+          },
+          {
+            "name": "bpm",
+            "type": "u16",
+            "unit": "bpm"
+          },
+          {
+            "name": "energy",
+            "type": "u16",
+            "scale": 0.001,
+            "unit": "kJ"
+          },
+          {
+            "name": "rr",
+            "type": "u16",
+            "scale": 0.0009765625,
+            "unit": "s"
+          }
+        ]
+      },
+      "hex": "01 48 00 E8 03 00 04",
+      "expect": [
+        {
+          "name": "flags",
+          "value": "u16",
+          "raw": "01",
+          "unit": null,
+          "error": null
+        },
+        {
+          "name": "bpm",
+          "value": "72",
+          "raw": "4800",
+          "unit": "bpm",
+          "error": null
+        },
+        {
+          "name": "energy",
+          "value": "1",
+          "raw": "E803",
+          "unit": "kJ",
+          "error": null
+        },
+        {
+          "name": "rr",
+          "value": "1",
+          "raw": "0004",
+          "unit": "s",
+          "error": null
+        }
+      ]
+    }
+  ],
+  "select": [
+    {
+      "name": "listed op matches",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "op": "write",
+      "expectParserId": "write-only"
+    },
+    {
+      "name": "second listed op matches",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "op": "writeNoRsp",
+      "expectParserId": "write-only"
+    },
+    {
+      "name": "unlisted op falls through to the first ops-empty parser",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "op": "notify",
+      "expectParserId": "any"
+    },
+    {
+      "name": "ops empty matches read",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "op": "read",
+      "expectParserId": "any"
+    },
+    {
+      "name": "ops empty matches peripheral ops too",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "op": "readRequest",
+      "expectParserId": "any"
+    },
+    {
+      "name": "uppercase entry UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000FFF1-0000-1000-8000-00805F9B34FB",
+      "op": "write",
+      "expectParserId": "write-only"
+    },
+    {
+      "name": "16-bit short entry UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "fff1",
+      "op": "notify",
+      "expectParserId": "any"
+    },
+    {
+      "name": "0x-prefixed short entry UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0xFFF1",
+      "op": "read",
+      "expectParserId": "any"
+    },
+    {
+      "name": "32-bit short entry UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff2",
+      "op": "read",
+      "expectParserId": "other"
+    },
+    {
+      "name": "lowercase entry vs uppercase parser UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff2-0000-1000-8000-00805f9b34fb",
+      "op": "read",
+      "expectParserId": "other"
+    },
+    {
+      "name": "short-form parser UUID vs canonical entry",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "00002a37-0000-1000-8000-00805f9b34fb",
+      "op": "notify",
+      "expectParserId": "short-form"
+    },
+    {
+      "name": "short-form parser UUID vs short entry",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "2a37",
+      "op": "notify",
+      "expectParserId": "short-form"
+    },
+    {
+      "name": "short-form parser, op not listed",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "00002a37-0000-1000-8000-00805f9b34fb",
+      "op": "read",
+      "expectParserId": null
+    },
+    {
+      "name": "128-bit vendor UUID, uppercase entry",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "6E400003-B5A3-F393-E0A9-E50E24DCCA9E",
+      "op": "indicate",
+      "expectParserId": "vendor"
+    },
+    {
+      "name": "128-bit vendor UUID, op not listed",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+      "op": "write",
+      "expectParserId": null
+    },
+    {
+      "name": "braced entry UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "{0000FFF1-0000-1000-8000-00805F9B34FB}",
+      "op": "notify",
+      "expectParserId": "any"
+    },
+    {
+      "name": "compact 32-digit entry UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff100001000800000805f9b34fb",
+      "op": "notify",
+      "expectParserId": "any"
+    },
+    {
+      "name": "surrounding whitespace is ignored",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "  0000fff1-0000-1000-8000-00805f9b34fb ",
+      "op": "notify",
+      "expectParserId": "any"
+    },
+    {
+      "name": "same 16-bit value on a non-SIG base does not match",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff1-0000-1000-8000-00805f9b34fc",
+      "op": "notify",
+      "expectParserId": null
+    },
+    {
+      "name": "unknown UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000aaaa-0000-1000-8000-00805f9b34fb",
+      "op": "write",
+      "expectParserId": null
+    },
+    {
+      "name": "garbage entry UUID",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "not-a-uuid",
+      "op": "write",
+      "expectParserId": null
+    },
+    {
+      "name": "peripheral op listed",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+      "op": "writeRequest",
+      "expectParserId": "peri"
+    },
+    {
+      "name": "central write does not match a writeRequest-only parser",
+      "defs": {
+        "uuidNames": [],
+        "parsers": [
+          {
+            "id": "write-only",
+            "name": "write-only",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "write",
+              "writeNoRsp"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "any",
+            "name": "any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "second-any",
+            "name": "second-any",
+            "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "name": "other",
+            "charUuid": "0000FFF2-0000-1000-8000-00805F9B34FB",
+            "ops": [],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "short-form",
+            "name": "short-form",
+            "charUuid": "2A37",
+            "ops": [
+              "notify"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "vendor",
+            "name": "vendor",
+            "charUuid": "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+            "ops": [
+              "notify",
+              "indicate"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "name": "peri",
+            "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+            "ops": [
+              "writeRequest"
+            ],
+            "endian": "le",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ]
+          }
+        ]
+      },
+      "charUuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+      "op": "write",
+      "expectParserId": null
+    },
+    {
+      "name": "no parsers",
+      "defs": {
+        "uuidNames": [],
+        "parsers": []
+      },
+      "charUuid": "0000fff1-0000-1000-8000-00805f9b34fb",
+      "op": "notify",
+      "expectParserId": null
+    }
+  ]
+}

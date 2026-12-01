@@ -1,0 +1,63 @@
+[package]
+name = "app-egui"
+description = "BLEWorker desktop UI on egui/eframe"
+version.workspace = true
+edition.workspace = true
+# eframe/egui 0.37 need Rust 1.95.
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "bleworker"
+path = "src/main.rs"
+
+[features]
+default = []
+# Fake BLE backend for Linux development / demos: run with `--sim` (docs/ARCHITECTURE.md §11).
+# `--sim-stress <N>` adds N load-test devices (implies `--sim`).
+sim = ["ble-core/sim"]
+
+[dependencies]
+ble-core = { workspace = true }
+eframe = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+parking_lot = { workspace = true }
+tracing = { workspace = true }
+# `tracing-log`: forwards the `log` records of eframe/winit/glutin into the diagnostic log.
+tracing-subscriber = { workspace = true, features = ["tracing-log"] }
+tracing-appender = { workspace = true }
+dirs = { workspace = true }
+# Scanner: RSSI chart.
+egui_plot = { workspace = true }
+# Log dock: local time of entries (same crate ble-core uses for export).
+chrono = { workspace = true }
+
+[dev-dependencies]
+# Checks the app-icon files against their recorded SHA-256 (src/app_icon.rs). Test-only; sha2 is
+# MIT OR Apache-2.0.
+sha2 = "0.10.9"
+
+[target.'cfg(windows)'.build-dependencies]
+# exe icon + version info (build.rs). Host-gated: the crate is not even compiled on a Linux host,
+# so `cargo clippy --target x86_64-pc-windows-msvc` there needs no resource compiler.
+winresource = "0.1.34"
+
+[target.'cfg(windows)'.dependencies]
+# OS display language (GetUserDefaultUILanguage / LCIDToLocaleName).
+# Win32_Media_Audio: finder beep (`PlaySoundW`, features/radar/audio.rs).
+windows = { workspace = true, features = ["Win32_Globalization", "Win32_Media_Audio"] }
+# Save dialogs (native IFileDialog). Windows only: its Linux backend would load libdbus /
+# fall back to zenity; Linux uses `src/portal.rs` instead.
+rfd = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Window-system support (eframe default features are off).
+eframe = { workspace = true, features = ["x11", "wayland"] }
+# XDG desktop portal client (save dialogs, open folder): pure-Rust D-Bus, same as ble-core's
+# BlueZ backend; `futures-core` for `Stream::poll_next` on `zbus::MessageStream`.
+zbus = { workspace = true }
+futures-core = { workspace = true }

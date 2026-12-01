@@ -1,0 +1,533 @@
+{
+  "$comment": "Primary-source evidence for crates/app-egui/src/names/uuid_aliases.rs. One record per alias: the page or file that was fetched (source), the retrieval date, the exact UUID notation found in it (found) and the surrounding text (quote, HTML tags removed, whitespace collapsed). Every alias must have a record here and vice versa (checked by the names tests in crates/app-egui/src/names/tests.rs). Do not add an alias without fetching a primary source that shows its UUID.",
+  "entries": {
+    "0000feaa-0000-1000-8000-00805f9b34fb": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/protocol-specification.md",
+      "retrieved": "2026-11-28",
+      "found": "0xFEAA",
+      "quote": "…v5, Part A, § 1.1. The _Complete List of 16-bit Service UUIDs_ must contain the Eddystone Service UUID of 0xFEAA. This is included to allow background scanning…"
+    },
+    "a3c87500-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87500-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…interval (100 ms). ## Specification Service Definition Name Eddystone Configuration Service Service UUID a3c87500-8ed3-4bdf-8a39-a01bebede295 Notes Where not explicitly stated, data written…"
+    },
+    "a3c87501-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87501-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…is used almost universally for all other cryptographic protocols Characteristic 1 Characteristic UUID a3c87501-8ed3-4bdf-8a39-a01bebede295 Name Capabilities Properties byte array (read)…"
+    },
+    "a3c87502-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87502-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…Read Not Permitted: for an attempt to read while the beacon is locked. Characteristic 2 Characteristic UUID a3c87502-8ed3-4bdf-8a39-a01bebede295 Name Active Slot Properties uint8_t…"
+    },
+    "a3c87503-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87503-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…attempt to write while the beacon is locked. Characteristic 3 Name Advertising Interval Characteristic UUID a3c87503-8ed3-4bdf-8a39-a01bebede295 Properties uint16_t get_adv_interval (read)…"
+    },
+    "a3c87504-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87504-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…any attempt to write while the beacon is locked. Characteristic 4 Name Radio Tx Power Characteristic UUID a3c87504-8ed3-4bdf-8a39-a01bebede295 Properties int8_t get_radio_tx_power (read)…"
+    },
+    "a3c87505-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87505-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…write while the beacon is locked. Characteristic 5 Name (Advanced) Advertised Tx Power Characteristic UUID a3c87505-8ed3-4bdf-8a39-a01bebede295 Properties int8_t get_advertised_tx_power…"
+    },
+    "a3c87506-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87506-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…for any attempt to write while the beacon is locked. Characteristic 6 Name Lock State Characteristic UUID a3c87506-8ed3-4bdf-8a39-a01bebede295 Properties uint8 lock_state (read) byte_array…"
+    },
+    "a3c87507-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87507-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…on a write attempt to unlock with the incorrect key Characteristic 7 Name Unlock Characteristic UUID a3c87507-8ed3-4bdf-8a39-a01bebede295 Properties byte_array (read) { challenge[0] ...…"
+    },
+    "a3c87508-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87508-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…attempt to write while the beacon is unlocked. Characteristic 8 Name Public ECDH Key Characteristic UUID a3c87508-8ed3-4bdf-8a39-a01bebede295 Properties byte_array (read) { key[0] ...…"
+    },
+    "a3c87509-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c87509-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…any attempt to read while the beacon is locked. Characteristic 9 Name EID Identity Key Characteristic UUID a3c87509-8ed3-4bdf-8a39-a01bebede295 Properties byte array (read) { encrypted_ik[0]…"
+    },
+    "a3c8750a-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c8750a-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…any attempt to read while the beacon is locked. Characteristic 10 Name ADV Slot Data Characteristic UUID a3c8750a-8ed3-4bdf-8a39-a01bebede295 Properties byte array (read/write) {…"
+    },
+    "a3c8750b-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c8750b-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…write with an illegal number of bytes. Characteristic 11 Name (Advanced) Factory reset Characteristic UUID a3c8750b-8ed3-4bdf-8a39-a01bebede295 Properties uint8 reset_boolean (write)…"
+    },
+    "a3c8750c-8ed3-4bdf-8a39-a01bebede295": {
+      "source": "https://raw.githubusercontent.com/google/eddystone/master/configuration-service/README.md",
+      "retrieved": "2026-11-28",
+      "found": "a3c8750c-8ed3-4bdf-8a39-a01bebede295",
+      "quote": "…beacon's lock state is not 0x01. Characteristic 12 Name (Advanced) Remain Connectable Characteristic UUID a3c8750c-8ed3-4bdf-8a39-a01bebede295 Properties uint8 is_non_connectable_supported…"
+    },
+    "0000fe2c-0000-1000-8000-00805f9b34fb": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "0xFE2C",
+      "quote": "…on your preferences. Fast Pair Service The Fast Pair Provider shall implement the Fast Pair Service (UUID 0xFE2C), which contains the following characteristics.…"
+    },
+    "fe2c1233-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C1233-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…which contains the following characteristics. Name Encrypted Permissions UUID Mandatory? Model ID No Read FE2C1233-8366-4814-8EB0-01DE32100BEA Mandatory Key-based Pairing No Write and notify…"
+    },
+    "fe2c1234-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C1234-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…Model ID No Read FE2C1233-8366-4814-8EB0-01DE32100BEA Mandatory Key-based Pairing No Write and notify FE2C1234-8366-4814-8EB0-01DE32100BEA Mandatory Passkey No Write and notify…"
+    },
+    "fe2c1235-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C1235-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…Pairing No Write and notify FE2C1234-8366-4814-8EB0-01DE32100BEA Mandatory Passkey No Write and notify FE2C1235-8366-4814-8EB0-01DE32100BEA Mandatory Account Key No Write…"
+    },
+    "fe2c1236-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C1236-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…Mandatory Passkey No Write and notify FE2C1235-8366-4814-8EB0-01DE32100BEA Mandatory Account Key No Write FE2C1236-8366-4814-8EB0-01DE32100BEA Mandatory Additional Data No Write and notify…"
+    },
+    "fe2c1237-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C1237-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…Account Key No Write FE2C1236-8366-4814-8EB0-01DE32100BEA Mandatory Additional Data No Write and notify FE2C1237-8366-4814-8EB0-01DE32100BEA *C1 Message Stream PSM Yes Read…"
+    },
+    "fe2c1239-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C1239-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…Additional Data No Write and notify FE2C1237-8366-4814-8EB0-01DE32100BEA *C1 Message Stream PSM Yes Read FE2C1239-8366-4814-8EB0-01DE32100BEA *C2 Additional Passkey No Read, write, and…"
+    },
+    "fe2c123a-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C123A-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…Stream PSM Yes Read FE2C1239-8366-4814-8EB0-01DE32100BEA *C2 Additional Passkey No Read, write, and notify FE2C123A-8366-4814-8EB0-01DE32100BEA *C3 FP Device Action No Write and notify…"
+    },
+    "fe2c123b-8366-4814-8eb0-01de32100bea": {
+      "source": "https://developers.google.com/nearby/fast-pair/specifications/characteristics",
+      "retrieved": "2026-11-28",
+      "found": "FE2C123B-8366-4814-8EB0-01DE32100BEA",
+      "quote": "…No Read, write, and notify FE2C123A-8366-4814-8EB0-01DE32100BEA *C3 FP Device Action No Write and notify FE2C123B-8366-4814-8EB0-01DE32100BEA *C4 Conditional mandatory C1: if the Provider…"
+    },
+    "0000fd6f-0000-1000-8000-00805f9b34fb": {
+      "source": "https://covid19-static.cdn-apple.com/applications/covid19/current/static/contact-tracing/pdf/ExposureNotification-BluetoothSpecificationv1.2.pdf",
+      "retrieved": "2026-11-28",
+      "found": "0xFD6F",
+      "quote": "…is a Bluetooth Low Energy service registered with the Bluetooth Special Interest Group with 16- bit UUID 0xFD6F. It is designed to enable proximity sensing of…"
+    },
+    "6e400001-b5a3-f393-e0a9-e50e24dcca9e": {
+      "source": "https://raw.githubusercontent.com/nrfconnect/sdk-nrf/main/include/bluetooth/services/nus.h",
+      "retrieved": "2026-11-28",
+      "found": "0x6e400001, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e",
+      "quote": "…extern \"C\" { #endif /** @brief UUID of the NUS Service. **/ #define BT_UUID_NUS_VAL \\ BT_UUID_128_ENCODE(0x6e400001, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e) /** @brief UUID of the TX Characteristic. **/…"
+    },
+    "6e400002-b5a3-f393-e0a9-e50e24dcca9e": {
+      "source": "https://raw.githubusercontent.com/nrfconnect/sdk-nrf/main/include/bluetooth/services/nus.h",
+      "retrieved": "2026-11-28",
+      "found": "0x6e400002, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e",
+      "quote": "…/** @brief UUID of the RX Characteristic. **/ #define BT_UUID_NUS_RX_VAL \\ BT_UUID_128_ENCODE(0x6e400002, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e) #define BT_UUID_NUS_SERVICE…"
+    },
+    "6e400003-b5a3-f393-e0a9-e50e24dcca9e": {
+      "source": "https://raw.githubusercontent.com/nrfconnect/sdk-nrf/main/include/bluetooth/services/nus.h",
+      "retrieved": "2026-11-28",
+      "found": "0x6e400003, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e",
+      "quote": "…/** @brief UUID of the TX Characteristic. **/ #define BT_UUID_NUS_TX_VAL \\ BT_UUID_128_ENCODE(0x6e400003, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e) /** @brief UUID of the RX Characteristic. **/…"
+    },
+    "00001523-1212-efde-1523-785feabcd123": {
+      "source": "https://raw.githubusercontent.com/nrfconnect/sdk-nrf/main/include/bluetooth/services/lbs.h",
+      "retrieved": "2026-11-28",
+      "found": "0x00001523, 0x1212, 0xefde, 0x1523, 0x785feabcd123",
+      "quote": "…extern \"C\" { #endif #include /** @brief LBS Service UUID. */ #define BT_UUID_LBS_VAL \\ BT_UUID_128_ENCODE(0x00001523, 0x1212, 0xefde, 0x1523, 0x785feabcd123) /** @brief Button Characteristic UUID. */…"
+    },
+    "00001524-1212-efde-1523-785feabcd123": {
+      "source": "https://raw.githubusercontent.com/nrfconnect/sdk-nrf/main/include/bluetooth/services/lbs.h",
+      "retrieved": "2026-11-28",
+      "found": "0x00001524, 0x1212, 0xefde, 0x1523, 0x785feabcd123",
+      "quote": "…/** @brief Button Characteristic UUID. */ #define BT_UUID_LBS_BUTTON_VAL \\ BT_UUID_128_ENCODE(0x00001524, 0x1212, 0xefde, 0x1523, 0x785feabcd123) /** @brief LED Characteristic UUID. */ #define…"
+    },
+    "00001525-1212-efde-1523-785feabcd123": {
+      "source": "https://raw.githubusercontent.com/nrfconnect/sdk-nrf/main/include/bluetooth/services/lbs.h",
+      "retrieved": "2026-11-28",
+      "found": "0x00001525, 0x1212, 0xefde, 0x1523, 0x785feabcd123",
+      "quote": "…0x785feabcd123) /** @brief LED Characteristic UUID. */ #define BT_UUID_LBS_LED_VAL \\ BT_UUID_128_ENCODE(0x00001525, 0x1212, 0xefde, 0x1523, 0x785feabcd123) #define BT_UUID_LBS…"
+    },
+    "0000fe59-0000-1000-8000-00805f9b34fb": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/SecureDfuImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x0000FE5900001000L, 0x800000805F9B34FBL",
+      "quote": "…extends BaseCustomDfuImpl { // UUIDs used by the DFU static final UUID DEFAULT_DFU_SERVICE_UUID = new UUID(0x0000FE5900001000L, 0x800000805F9B34FBL); // 16-bit UUID assigned by Bluetooth SIG…"
+    },
+    "8ec90001-f315-4f60-9fb8-838830daea50": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/SecureDfuImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x8EC90001F3154F60L, 0x9FB8838830DAEA50L",
+      "quote": "…// 16-bit UUID assigned by Bluetooth SIG static final UUID DEFAULT_DFU_CONTROL_POINT_UUID = new UUID(0x8EC90001F3154F60L, 0x9FB8838830DAEA50L); static final UUID DEFAULT_DFU_PACKET_UUID =…"
+    },
+    "8ec90002-f315-4f60-9fb8-838830daea50": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/SecureDfuImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x8EC90002F3154F60L, 0x9FB8838830DAEA50L",
+      "quote": "…= new UUID(0x8EC90001F3154F60L, 0x9FB8838830DAEA50L); static final UUID DEFAULT_DFU_PACKET_UUID = new UUID(0x8EC90002F3154F60L, 0x9FB8838830DAEA50L); static UUID DFU_SERVICE_UUID =…"
+    },
+    "8ec90003-f315-4f60-9fb8-838830daea50": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/ButtonlessDfuWithoutBondSharingImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x8EC90003F3154F60L, 0x9FB8838830DAEA50L",
+      "quote": "…without bond sharing from SDK 13. */ static final UUID DEFAULT_BUTTONLESS_DFU_UUID = new UUID(0x8EC90003F3154F60L, 0x9FB8838830DAEA50L); static UUID BUTTONLESS_DFU_SERVICE_UUID =…"
+    },
+    "8ec90004-f315-4f60-9fb8-838830daea50": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/ButtonlessDfuWithBondSharingImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x8EC90004F3154F60L, 0x9FB8838830DAEA50L",
+      "quote": "…with bond sharing from SDK 14 or newer. */ static final UUID DEFAULT_BUTTONLESS_DFU_UUID = new UUID(0x8EC90004F3154F60L, 0x9FB8838830DAEA50L); static UUID BUTTONLESS_DFU_SERVICE_UUID =…"
+    },
+    "00001530-1212-efde-1523-785feabcd123": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/LegacyDfuImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x000015301212EFDEL, 0x1523785FEABCD123L",
+      "quote": "…extends BaseCustomDfuImpl { // UUIDs used by the DFU static final UUID DEFAULT_DFU_SERVICE_UUID = new UUID(0x000015301212EFDEL, 0x1523785FEABCD123L); static final UUID…"
+    },
+    "00001531-1212-efde-1523-785feabcd123": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/LegacyDfuImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x000015311212EFDEL, 0x1523785FEABCD123L",
+      "quote": "…UUID(0x000015301212EFDEL, 0x1523785FEABCD123L); static final UUID DEFAULT_DFU_CONTROL_POINT_UUID = new UUID(0x000015311212EFDEL, 0x1523785FEABCD123L); static final UUID DEFAULT_DFU_PACKET_UUID =…"
+    },
+    "00001532-1212-efde-1523-785feabcd123": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/LegacyDfuImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x000015321212EFDEL, 0x1523785FEABCD123L",
+      "quote": "…= new UUID(0x000015311212EFDEL, 0x1523785FEABCD123L); static final UUID DEFAULT_DFU_PACKET_UUID = new UUID(0x000015321212EFDEL, 0x1523785FEABCD123L); static final UUID DEFAULT_DFU_VERSION_UUID =…"
+    },
+    "00001534-1212-efde-1523-785feabcd123": {
+      "source": "https://raw.githubusercontent.com/NordicSemiconductor/Android-DFU-Library/main/lib/dfu/src/main/java/no/nordicsemi/android/dfu/LegacyDfuImpl.java",
+      "retrieved": "2026-11-28",
+      "found": "0x000015341212EFDEL, 0x1523785FEABCD123L",
+      "quote": "…= new UUID(0x000015321212EFDEL, 0x1523785FEABCD123L); static final UUID DEFAULT_DFU_VERSION_UUID = new UUID(0x000015341212EFDEL, 0x1523785FEABCD123L); static UUID DFU_SERVICE_UUID =…"
+    },
+    "0000fffd-0000-1000-8000-00805f9b34fb": {
+      "source": "https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html",
+      "retrieved": "2026-11-28",
+      "found": "0xFFFD",
+      "quote": "…An authenticator SHALL implement the FIDO Service described below. The UUID for the FIDO GATT service is 0xFFFD; it SHALL be declared as a Primary Service. The…"
+    },
+    "f1d0fff1-deaa-ecee-b42f-c9ba7ed623bb": {
+      "source": "https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html",
+      "retrieved": "2026-11-28",
+      "found": "F1D0FFF1-DEAA-ECEE-B42F-C9BA7ED623BB",
+      "quote": "…Mnemonic Property Length UUID FIDO Control Point fidoControlPoint Write Defined by Vendor (20-512 bytes) F1D0FFF1-DEAA-ECEE-B42F-C9BA7ED623BB FIDO Status fidoStatus Notify N/A…"
+    },
+    "f1d0fff2-deaa-ecee-b42f-c9ba7ed623bb": {
+      "source": "https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html",
+      "retrieved": "2026-11-28",
+      "found": "F1D0FFF2-DEAA-ECEE-B42F-C9BA7ED623BB",
+      "quote": "…Defined by Vendor (20-512 bytes) F1D0FFF1-DEAA-ECEE-B42F-C9BA7ED623BB FIDO Status fidoStatus Notify N/A F1D0FFF2-DEAA-ECEE-B42F-C9BA7ED623BB FIDO Control Point Length…"
+    },
+    "f1d0fff3-deaa-ecee-b42f-c9ba7ed623bb": {
+      "source": "https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html",
+      "retrieved": "2026-11-28",
+      "found": "F1D0FFF3-DEAA-ECEE-B42F-C9BA7ED623BB",
+      "quote": "…N/A F1D0FFF2-DEAA-ECEE-B42F-C9BA7ED623BB FIDO Control Point Length fidoControlPointLength Read 2 bytes F1D0FFF3-DEAA-ECEE-B42F-C9BA7ED623BB FIDO Service Revision Bitfield…"
+    },
+    "f1d0fff4-deaa-ecee-b42f-c9ba7ed623bb": {
+      "source": "https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html",
+      "retrieved": "2026-11-28",
+      "found": "F1D0FFF4-DEAA-ECEE-B42F-C9BA7ED623BB",
+      "quote": "…FIDO Service Revision Bitfield fidoServiceRevisionBitfield Read/Write Defined by Vendor (1+ bytes) F1D0FFF4-DEAA-ECEE-B42F-C9BA7ED623BB FIDO Service Revision fidoServiceRevision Read…"
+    },
+    "7905f431-b5ce-4e99-a40f-4b1e122d00d0": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "7905F431-B5CE-4E99-A40F-4B1E122D00D0",
+      "quote": "…Center Service The Apple Notification Center Service is a primary service whose service UUID is 7905F431-B5CE-4E99-A40F-4B1E122D00D0. Only one instance of the ANCS may be present…"
+    },
+    "9fbf120d-6301-42d9-8c58-25e699a21dbd": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "9FBF120D-6301-42D9-8C58-25E699A21DBD",
+      "quote": "…Characteristics In its basic form, the ANCS exposes three characteristics: Notification Source: UUID 9FBF120D-6301-42D9-8C58-25E699A21DBD (notifiable) Control Point: UUID…"
+    },
+    "69d1d8f3-45e1-49a8-9821-9bbdfdaad9d9": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "69D1D8F3-45E1-49A8-9821-9BBDFDAAD9D9",
+      "quote": "…Notification Source: UUID 9FBF120D-6301-42D9-8C58-25E699A21DBD (notifiable) Control Point: UUID 69D1D8F3-45E1-49A8-9821-9BBDFDAAD9D9 (writeable with response) Data Source: UUID…"
+    },
+    "22eac6e9-24d6-4bb5-be44-b36ace7c7bfb": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleNotificationCenterServiceSpecification/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "22EAC6E9-24D6-4BB5-BE44-B36ACE7C7BFB",
+      "quote": "…Control Point: UUID 69D1D8F3-45E1-49A8-9821-9BBDFDAAD9D9 (writeable with response) Data Source: UUID 22EAC6E9-24D6-4BB5-BE44-B36ACE7C7BFB (notifiable) All these characteristics require…"
+    },
+    "89d3502b-0f36-433a-8ef4-c502ad55f8dc": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleMediaService_Reference/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "89D3502B-0F36-433A-8EF4-C502AD55F8DC",
+      "quote": "…The Apple Media Service The Apple Media Service is a primary Bluetooth 4.0 service whose service UUID is 89D3502B-0F36-433A-8EF4-C502AD55F8DC. Only one instance of the AMS may be present on…"
+    },
+    "9b3c81d8-57b1-4a8a-b8df-0e56f7ca51c2": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleMediaService_Reference/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "9B3C81D8-57B1-4A8A-B8DF-0E56F7CA51C2",
+      "quote": "…Service Characteristics In its basic form, the AMS exposes three characteristics: Remote Command: UUID 9B3C81D8-57B1-4A8A-B8DF-0E56F7CA51C2 (writeable, notifiable) Entity Update: UUID…"
+    },
+    "2f7cabce-808d-411f-9a0c-bb92ba96c102": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleMediaService_Reference/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "2F7CABCE-808D-411F-9A0C-BB92BA96C102",
+      "quote": "…Remote Command: UUID 9B3C81D8-57B1-4A8A-B8DF-0E56F7CA51C2 (writeable, notifiable) Entity Update: UUID 2F7CABCE-808D-411F-9A0C-BB92BA96C102 (writeable with response, notifiable) Entity…"
+    },
+    "c6b2f38c-23ab-46d8-a6ab-a3a870bbd5d7": {
+      "source": "https://developer.apple.com/library/archive/documentation/CoreBluetooth/Reference/AppleMediaService_Reference/Specification/Specification.html",
+      "retrieved": "2026-11-28",
+      "found": "C6B2F38C-23AB-46D8-A6AB-A3A870BBD5D7",
+      "quote": "…UUID 2F7CABCE-808D-411F-9A0C-BB92BA96C102 (writeable with response, notifiable) Entity Attribute: UUID C6B2F38C-23AB-46D8-A6AB-A3A870BBD5D7 (readable, writeable) Any subset of these…"
+    },
+    "8d53dc1d-1db7-4cd3-868b-8a527460aa84": {
+      "source": "https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/main/doc/services/device_mgmt/smp_transport.rst",
+      "retrieved": "2026-11-28",
+      "found": "8D53DC1D-1DB7-4CD3-868B-8A527460AA84",
+      "quote": "…Clients need to use following Bluetooth Characteristics, when implementing SMP client: - **Service UUID**: 8D53DC1D-1DB7-4CD3-868B-8A527460AA84 - **Characteristic UUID**:…"
+    },
+    "da2e7828-fbce-4e01-ae9e-261174997c48": {
+      "source": "https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/main/doc/services/device_mgmt/smp_transport.rst",
+      "retrieved": "2026-11-28",
+      "found": "DA2E7828-FBCE-4E01-AE9E-261174997C48",
+      "quote": "…SMP client: - **Service UUID**: 8D53DC1D-1DB7-4CD3-868B-8A527460AA84 - **Characteristic UUID**: DA2E7828-FBCE-4E01-AE9E-261174997C48 All SMP communication utilizes a single GATT…"
+    },
+    "0000fff6-0000-1000-8000-00805f9b34fb": {
+      "source": "https://raw.githubusercontent.com/project-chip/connectedhomeip/master/src/ble/BleUUID.h",
+      "retrieved": "2026-11-28",
+      "found": "0000fff6-0000-1000-8000-00805f9b34fb",
+      "quote": "CHIP_BLE_SERVICE_LONG_UUID_STR[] = \"0000fff6-0000-1000-8000-00805f9b34fb\"; inline constexpr char…"
+    },
+    "18ee2ef5-263d-4559-959f-4f9c429f9d11": {
+      "source": "https://raw.githubusercontent.com/project-chip/connectedhomeip/master/src/ble/BleUUID.h",
+      "retrieved": "2026-11-28",
+      "found": "18ee2ef5-263d-4559-959f-4f9c429f9d11",
+      "quote": "…= \"0000fff6-0000-1000-8000-00805f9b34fb\"; inline constexpr char CHIP_BLE_CHAR_1_UUID_STR[] = \"18ee2ef5-263d-4559-959f-4f9c429f9d11\"; inline constexpr char…"
+    },
+    "18ee2ef5-263d-4559-959f-4f9c429f9d12": {
+      "source": "https://raw.githubusercontent.com/project-chip/connectedhomeip/master/src/ble/BleUUID.h",
+      "retrieved": "2026-11-28",
+      "found": "18ee2ef5-263d-4559-959f-4f9c429f9d12",
+      "quote": "…= \"18ee2ef5-263d-4559-959f-4f9c429f9d11\"; inline constexpr char CHIP_BLE_CHAR_2_UUID_STR[] = \"18ee2ef5-263d-4559-959f-4f9c429f9d12\"; inline constexpr char…"
+    },
+    "64630238-8772-45f2-b87d-748a83218f04": {
+      "source": "https://raw.githubusercontent.com/project-chip/connectedhomeip/master/src/ble/BleUUID.h",
+      "retrieved": "2026-11-28",
+      "found": "64630238-8772-45f2-b87d-748a83218f04",
+      "quote": "…= \"18ee2ef5-263d-4559-959f-4f9c429f9d12\"; inline constexpr char CHIP_BLE_CHAR_3_UUID_STR[] = \"64630238-8772-45f2-b87d-748a83218f04\"; inline constexpr ChipBleUUID CHIP_BLE_SVC_ID…"
+    },
+    "e95d0753-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D0753251D470AA062FA1922DFA9A8",
+      "quote": "…Extended Properties Excluded Fields 1. Manufacturer Name : utf8s Descriptors ACCELEROMETER SERVICE UUID E95D0753251D470AA062FA1922DFA9A8 Declaration Primary Requirement Optional Server…"
+    },
+    "e95dca4b-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DCA4B251D470AA062FA1922DFA9A8",
+      "quote": "…demand or notified periodically. Examples: ACCELEROMETER SERVICE - CHARACTERISTICS Accelerometer Data UUID E95DCA4B251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95dfb24-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DFB24251D470AA062FA1922DFA9A8",
+      "quote": "…: sint16 Descriptors 1. Client Characteristic Configuration : 2902 Accelerometer Period UUID E95DFB24251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95df2d8-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DF2D8251D470AA062FA1922DFA9A8",
+      "quote": "…Extended Properties Excluded Fields 1. Accelerometer_Period : uint16 Descriptors MAGNETOMETER SERVICE UUID E95DF2D8251D470AA062FA1922DFA9A8 Declaration Primary Requirement Optional Server…"
+    },
+    "e95dfb11-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DFB11251D470AA062FA1922DFA9A8",
+      "quote": "…earth's magnetic field in 3 axes. Examples: MAGNETOMETER SERVICE - CHARACTERISTICS Magnetometer Data UUID E95DFB11251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d386c-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D386C251D470AA062FA1922DFA9A8",
+      "quote": "…Magnetometer_Z : sint16 Descriptors 1. Client Characteristic Configuration : 2902 Magnetometer Period UUID E95D386C251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d9715-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D9715251D470AA062FA1922DFA9A8",
+      "quote": "…Extended Properties Excluded Fields 1. Magnetometer_Period : uint16 Descriptors Magnetometer Bearing UUID E95D9715251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95db358-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DB358251D470AA062FA1922DFA9A8",
+      "quote": "…value : uint16 Descriptors 1. Client Characteristic Configuration : 2902 Magnetometer Calibration UUID E95DB358251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d9882-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D9882251D470AA062FA1922DFA9A8",
+      "quote": "…1. calibration field : uint8 Descriptors 1. Client Characteristic Configuration : 2902 Button Service UUID E95D9882251D470AA062FA1922DFA9A8 Declaration Primary Requirement Optional Server…"
+    },
+    "e95dda90-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DDA90251D470AA062FA1922DFA9A8",
+      "quote": "…states and notified to a connected client. Examples: Button Service - CHARACTERISTICS Button A State UUID E95DDA90251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95dda91-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DDA91251D470AA062FA1922DFA9A8",
+      "quote": "…1. Button_State_Value : uint8 Descriptors 1. Client Characteristic Configuration : 2902 Button B State UUID E95DDA91251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d127b-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D127B251D470AA062FA1922DFA9A8",
+      "quote": "…1. Button_State_Value : uint8 Descriptors 1. Client Characteristic Configuration : 2902 IO PIN SERVICE UUID E95D127B251D470AA062FA1922DFA9A8 Declaration Primary Requirement Optional Server…"
+    },
+    "e95d8d00-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D8D00251D470AA062FA1922DFA9A8",
+      "quote": "…pin for input/output and analogue/digital use. Examples: IO PIN SERVICE - CHARACTERISTICS Pin Data UUID E95D8D00251D470AA062FA1922DFA9A8 Type Requirement Optional Abstract: Summary:…"
+    },
+    "e95d5899-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D5899251D470AA062FA1922DFA9A8",
+      "quote": "…IO_Pin_Data : uint8[] Descriptors 1. Client Characteristic Configuration : 2902 Pin AD Configuration UUID E95D5899251D470AA062FA1922DFA9A8 Type Requirement Optional Abstract: Summary: A…"
+    },
+    "e95db9fe-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DB9FE251D470AA062FA1922DFA9A8",
+      "quote": "…Extended Properties Excluded Fields 1. Pin_AD_Config_Value : uint24 Descriptors Pin IO Configuration UUID E95DB9FE251D470AA062FA1922DFA9A8 Type Requirement Optional Abstract: Summary: A…"
+    },
+    "e95dd822-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DD822251D470AA062FA1922DFA9A8",
+      "quote": "…Excluded Extended Properties Excluded Fields 1. Pin_IO_Config_Value : uint24 Descriptors PWM Control UUID E95DD822251D470AA062FA1922DFA9A8 Type Requirement Optional Abstract: Summary: A…"
+    },
+    "e95dd91d-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DD91D251D470AA062FA1922DFA9A8",
+      "quote": "…Excluded Extended Properties Excluded Fields 1. PWM Control Field : uint8[] Descriptors LED SERVICE UUID E95DD91D251D470AA062FA1922DFA9A8 Declaration Primary Requirement Optional Server…"
+    },
+    "e95d7b77-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D7B77251D470AA062FA1922DFA9A8",
+      "quote": "…by the Scrolling Delay characteristic. Examples: LED SERVICE - CHARACTERISTICS LED Matrix State UUID E95D7B77251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d93ee-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D93EE251D470AA062FA1922DFA9A8",
+      "quote": "…Excluded Extended Properties Excluded Fields 1. LED_Matrix_State : uint8[] Descriptors LED Text UUID E95D93EE251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary: A…"
+    },
+    "e95d0d2d-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D0D2D251D470AA062FA1922DFA9A8",
+      "quote": "…Excluded Extended Properties Excluded Fields 1. LED_Text_Value : utf8s Descriptors Scrolling Delay UUID E95D0D2D251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d93af-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D93AF251D470AA062FA1922DFA9A8",
+      "quote": "…Extended Properties Excluded Fields 1. Scrolling_Delay_Value : uint16 Descriptors EVENT SERVICE UUID E95D93AF251D470AA062FA1922DFA9A8 Declaration Primary Requirement Optional Server…"
+    },
+    "e95db84c-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95DB84C251D470AA062FA1922DFA9A8",
+      "quote": "…event_type; uint16 event_value; }; Examples: EVENT SERVICE - CHARACTERISTICS MicroBit Requirements UUID E95DB84C251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary: A…"
+    },
+    "e95d9775-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D9775251D470AA062FA1922DFA9A8",
+      "quote": "…microbit_reqs_value : uint8[] Descriptors 1. Client Characteristic Configuration : 2902 MicroBit Event UUID E95D9775251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d23c4-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D23C4251D470AA062FA1922DFA9A8",
+      "quote": "…: uint8[] Descriptors 1. Client Characteristic Configuration : 2902 Client Requirements UUID E95D23C4251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary: a…"
+    },
+    "e95d5404-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D5404251D470AA062FA1922DFA9A8",
+      "quote": "…Extended Properties Excluded Fields 1. Client_Requirements_Value : uint8[] Descriptors Client Event UUID E95D5404251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary: a…"
+    },
+    "e95d93b0-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D93B0251D470AA062FA1922DFA9A8",
+      "quote": "…Properties Excluded Fields 1. Event_Types_And_Values : uint8[] Descriptors DFU CONTROL SERVICE UUID E95D93B0251D470AA062FA1922DFA9A8 Declaration Primary Requirement Mandatory…"
+    },
+    "e95d93b1-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D93B1251D470AA062FA1922DFA9A8",
+      "quote": "…over the air firmware update procedures. Examples: DFU CONTROL SERVICE - CHARACTERISTICS DFU Control UUID E95D93B1251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d6100-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D6100251D470AA062FA1922DFA9A8",
+      "quote": "…Excluded Extended Properties Excluded Fields 1. dfu_control : uint8 Descriptors TEMPERATURE SERVICE UUID E95D6100251D470AA062FA1922DFA9A8 Declaration Primary Requirement Optional Server…"
+    },
+    "e95d9250-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D9250251D470AA062FA1922DFA9A8",
+      "quote": "…temperature sensors on the micro:bit Examples: TEMPERATURE SERVICE - CHARACTERISTICS Temperature UUID E95D9250251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    },
+    "e95d1b25-251d-470a-a062-fa1922dfa9a8": {
+      "source": "https://lancaster-university.github.io/microbit-docs/resources/bluetooth/bluetooth_profile.html",
+      "retrieved": "2026-11-28",
+      "found": "E95D1B25251D470AA062FA1922DFA9A8",
+      "quote": "…temperature value : sint8 Descriptors 1. Client Characteristic Configuration : 2902 Temperature Period UUID E95D1B25251D470AA062FA1922DFA9A8 Type Requirement Mandatory Abstract: Summary:…"
+    }
+  }
+}

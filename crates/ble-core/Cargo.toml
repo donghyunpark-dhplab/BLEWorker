@@ -1,0 +1,72 @@
+[package]
+name = "ble-core"
+description = "BLEWorker core: BLE backend abstraction, packet log, definitions, macros"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Simulated backend `ble_core::sim::SimBackend` (docs/ARCHITECTURE.md §11).
+sim = []
+
+[dependencies]
+tokio = { workspace = true }
+async-trait = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = [
+    "std",
+    "Foundation",
+    "Foundation_Collections",
+    "Devices_Bluetooth",
+    "Devices_Bluetooth_Advertisement",
+    "Devices_Bluetooth_GenericAttributeProfile",
+    "Devices_Enumeration",
+    "Devices_Radios",
+    "Storage_Streams",
+    # IBufferByteAccess (zero-copy IBuffer access) if needed; DataReader works without it.
+    "Win32_System_WinRT",
+]
+
+# `windows` 0.62 takes its async/collection types from these crates (e.g.
+# `FromBluetoothAddressAsync` returns `windows_future::IAsyncOperation<_>`). They are
+# direct deps so the WinRT backend can name those types.
+[target.'cfg(windows)'.dependencies]
+windows-future = { workspace = true }
+windows-collections = { workspace = true }
+
+# BlueZ over D-Bus (src/linux, docs/ARCHITECTURE.md §12.1).
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { workspace = true }
+futures-core = { workspace = true }
+# `AsyncFd` for the AcquireNotify sockets (tokio's `net` is already in zbus' graph).
+tokio = { workspace = true, features = ["net"] }
+# `socketpair(SOCK_SEQPACKET)` for the GATT server's AcquireNotify sockets (std has no
+# SEQPACKET pair). Already in zbus' graph with these features; Apache-2.0 WITH
+# LLVM-exception OR Apache-2.0 OR MIT.
+rustix = { version = "1.1.6", default-features = false, features = ["std", "net"] }
+
+[dev-dependencies]
+# `signal`: blectl session handles Ctrl+C (examples only).
+tokio = { workspace = true, features = ["test-util", "signal"] }
+# blectl `--debug`: ble_core debug log on stderr (examples only).
+tracing-subscriber = { workspace = true }
+
+[[example]]
+name = "blectl"
+path = "examples/blectl.rs"
+# Run the session-step parser / UUID resolver unit tests with `cargo test`.
+test = true

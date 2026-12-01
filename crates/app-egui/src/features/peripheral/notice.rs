@@ -1,0 +1,159 @@
+//! Platform limitations of the peripheral role (ARCHITECTURE §3.5 and
+//! ARCHITECTURE §12.1) and the adapter banners of the Peripheral page (unsupported, radio off). Always
+//! visible: the limitations cannot be worked around in software.
+
+use ble_core::types::{AdapterInfo, BackendKind};
+use eframe::egui::{self, RichText, Stroke, Ui};
+
+use crate::i18n::t;
+use crate::theme::Palette;
+use crate::widgets::icons::{self, Icon};
+
+/// Which limitation list applies to a backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Windows,
+    Linux,
+}
+
+/// BlueZ gets the Linux notes; WinRT, the simulator (which follows WinRT semantics) and an
+/// unknown backend get the Windows ones.
+pub fn platform(info: Option<&AdapterInfo>) -> Platform {
+    match info.map(|i| i.backend) {
+        Some(BackendKind::Bluez) => Platform::Linux,
+        _ => Platform::Windows,
+    }
+}
+
+/// i18n keys of the notice: title, then the bullet points.
+pub fn notice_keys(platform: Platform) -> (&'static str, &'static [&'static str]) {
+    match platform {
+        Platform::Windows => (
+            "peripheral.limits.title",
+            &[
+                "peripheral.limits.name",
+                "peripheral.limits.advertising",
+                "peripheral.limits.reserved",
+            ],
+        ),
+        Platform::Linux => (
+            "peripheral.limitsLinux.title",
+            &[
+                "peripheral.limitsLinux.advertising",
+                "peripheral.limitsLinux.beaconAddress",
+                "peripheral.limitsLinux.agent",
+            ],
+        ),
+    }
+}
+
+/// Amber strip with the platform's limitations.
+pub fn limitations(ui: &mut Ui, p: &Palette, info: Option<&AdapterInfo>) {
+    let (title, items) = notice_keys(platform(info));
+    banner_icon(ui, p.warn, Icon::Info, |ui| {
+        ui.label(RichText::new(t(title)).size(12.0).strong().color(p.warn));
+        for key in items {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("•  {}", t(key)))
+                        .size(12.0)
+                        .color(p.fg_muted),
+                )
+                .wrap(),
+            );
+        }
+    });
+}
+
+/// The adapter cannot run the server (no adapter / no peripheral role).
+pub fn unsupported(ui: &mut Ui, p: &Palette, no_adapter: bool) {
+    banner_icon(ui, p.err, Icon::TriangleAlert, |ui| {
+        let title = if no_adapter {
+            t("peripheral.noAdapter")
+        } else {
+            t("peripheral.unsupportedTitle")
+        };
+        ui.label(RichText::new(title).size(12.0).strong().color(p.err));
+        ui.add(
+            egui::Label::new(
+                RichText::new(t("peripheral.unsupportedBody"))
+                    .size(12.0)
+                    .color(p.fg_muted),
+            )
+            .wrap(),
+        );
+    });
+}
+
+pub fn radio_off(ui: &mut Ui, p: &Palette) {
+    banner_icon(ui, p.warn, Icon::TriangleAlert, |ui| {
+        ui.label(
+            RichText::new(t("peripheral.radioOff"))
+                .size(12.0)
+                .color(p.warn),
+        );
+    });
+}
+
+/// [`banner`] with a 14 px icon in the strip's colour left of the content (limitations:
+/// `Info`; unsupported / radio off: `TriangleAlert`).
+pub fn banner_icon(ui: &mut Ui, color: egui::Color32, icon: Icon, content: impl FnOnce(&mut Ui)) {
+    banner(ui, color, |ui| {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 16.0), egui::Sense::hover());
+            icons::paint(ui.painter(), r, icon, color);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                content(ui);
+            });
+        });
+    });
+}
+
+/// Full-width tinted strip with a bottom line.
+pub fn banner(ui: &mut Ui, color: egui::Color32, content: impl FnOnce(&mut Ui)) {
+    egui::Frame::NONE
+        .fill(color.gamma_multiply(0.10))
+        .inner_margin(egui::Margin::symmetric(12, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            content(ui);
+        });
+    let r = ui.min_rect();
+    ui.painter().hline(
+        r.x_range(),
+        r.bottom(),
+        Stroke::new(1.0, color.gamma_multiply(0.4)),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(backend: BackendKind) -> AdapterInfo {
+        AdapterInfo {
+            backend,
+            ..AdapterInfo::unavailable()
+        }
+    }
+
+    #[test]
+    fn notice_follows_the_backend() {
+        assert_eq!(platform(None), Platform::Windows);
+        assert_eq!(platform(Some(&info(BackendKind::Winrt))), Platform::Windows);
+        assert_eq!(platform(Some(&info(BackendKind::Sim))), Platform::Windows);
+        assert_eq!(platform(Some(&info(BackendKind::Bluez))), Platform::Linux);
+        // Every key exists in both languages.
+        for pl in [Platform::Windows, Platform::Linux] {
+            let (title, items) = notice_keys(pl);
+            for key in std::iter::once(&title).chain(items) {
+                for l in crate::i18n::Locale::ALL {
+                    assert_ne!(crate::i18n::t_in(l, key), *key, "{key} missing");
+                }
+            }
+        }
+    }
+}

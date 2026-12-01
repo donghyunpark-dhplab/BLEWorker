@@ -1,0 +1,71 @@
+[workspace]
+resolver = "3"
+members = ["crates/ble-core", "crates/app-egui"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/donghyunpark-dhplab/BLEWorker"
+publish = false
+
+[workspace.dependencies]
+ble-core = { path = "crates/ble-core" }
+
+# async / concurrency
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
+async-trait = "0.1.92"
+parking_lot = "0.13"
+
+# serialization / errors
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+
+# time formatting (export: ISO-8601 local time with ms)
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+
+# diagnostics
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std", "ansi", "registry"] }
+tracing-appender = "0.2.5"
+
+# Linux BlueZ backend (crates/ble-core/src/linux, docs/ARCHITECTURE.md §12.1): pure-Rust D-Bus on the
+# tokio runtime (no async-io runtime, no libdbus). Only the message API (`comms` via `tokio`):
+# no proxy/service macros. zbus 6 needs Rust 1.89. `futures-core` (already in zbus' graph) for
+# `Stream::poll_next` on `zbus::MessageStream`.
+zbus = { version = "6.5.0", default-features = false, features = ["tokio"] }
+futures-core = { version = "0.3.31", default-features = false }
+
+# WinRT (Windows only; see crates/ble-core/Cargo.toml for features)
+windows = "0.62.2"
+windows-future = "0.3.2"
+windows-collections = "0.3.2"
+
+# egui app (crates/app-egui, docs/ARCHITECTURE.md). OpenGL (glow) renderer, no bundled fonts
+# (`default_fonts` off: its fonts are OFL-1.1 / Ubuntu-font-1.0, outside ARCHITECTURE §9.3).
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "clipboard"] }
+dirs = "7.0.0"
+# Scanner RSSI chart (crates/app-egui). Same egui 0.37 line as eframe.
+egui_plot = { version = "0.38.0", default-features = false }
+# Native save dialogs of the egui app on WINDOWS only (IFileDialog; crates/app-egui uses it as a
+# Windows target dependency), default features off so its `gtk3` backend is never built. Linux uses
+# the app's own XDG portal client (zbus) instead of rfd's backend, which loads libdbus-1 and falls
+# back to zenity.
+rfd = { version = "0.18.0", default-features = false }
+
+[profile.release]
+# Shipped desktop app: smallest/fastest binary, unwinding panics kept so a panic in
+# a command task is reported as an error instead of aborting the whole process.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"
+debug = false
+incremental = false
+
+[profile.dev.package."*"]
+# Dependencies get some optimization so dev builds of the app stay responsive.
+opt-level = 1
