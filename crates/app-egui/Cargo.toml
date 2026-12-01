@@ -1,6 +1,6 @@
 [package]
 name = "app-egui"
-description = "BLEWorker desktop UI on egui/eframe"
+description = "Bluetooth Low Energy debugging tool for Windows and Linux"
 version.workspace = true
 edition.workspace = true
 # eframe/egui 0.37 need Rust 1.95.
@@ -61,3 +61,42 @@ eframe = { workspace = true, features = ["x11", "wayland"] }
 # BlueZ backend; `futures-core` for `Stream::poll_next` on `zbus::MessageStream`.
 zbus = { workspace = true }
 futures-core = { workspace = true }
+
+# Debian package (cargo-deb), built by installer/build-linux.sh. Asset paths are relative to this
+# crate; `target/release/bleworker` is mapped by cargo-deb to the actual build output.
+[package.metadata.deb]
+name = "bleworker"
+maintainer = "DHPLab Consulting <donghyun.park@dhplab.com>"
+copyright = "2026, DHPLab Consulting"
+section = "devel"
+priority = "optional"
+# winit and glutin load the window-system and OpenGL libraries with dlopen, so `$auto` does not see
+# them: X11 (libX11, libX11-xcb, libXcursor, libXi via x11-dl; libxcb via x11rb), xkbcommon (also
+# libxkbcommon-x11 on X11), Wayland (libwayland-client, libwayland-egl) and EGL / GLX.
+# No text font is bundled: DejaVu Sans is the fallback UI font.
+depends = "$auto, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libwayland-client0, libwayland-egl1, libegl1, libgl1, fonts-dejavu-core"
+# BlueZ (bluetoothd) is needed for real Bluetooth; the simulator (`--sim`) runs without it.
+recommends = "bluez"
+# Korean UI text.
+suggests = "fonts-noto-cjk"
+extended-description = """\
+A desktop tool for developing and debugging Bluetooth Low Energy devices, apps and firmware. \
+The PC acts as a Central (scan, connect, GATT operations) and as a Peripheral (virtual GATT \
+server and beacon), using the BlueZ Bluetooth stack. Includes a simulated adapter (--sim)."""
+assets = [
+    ["target/release/bleworker", "usr/bin/", "755"],
+    ["../../packaging/linux/com.dhplab.bleworker.desktop", "usr/share/applications/", "644"],
+    ["../../packaging/linux/com.dhplab.bleworker.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["assets/app-icon/bleworker-icon-16.png", "usr/share/icons/hicolor/16x16/apps/com.dhplab.bleworker.png", "644"],
+    ["assets/app-icon/bleworker-icon-24.png", "usr/share/icons/hicolor/24x24/apps/com.dhplab.bleworker.png", "644"],
+    ["assets/app-icon/bleworker-icon-32.png", "usr/share/icons/hicolor/32x32/apps/com.dhplab.bleworker.png", "644"],
+    ["assets/app-icon/bleworker-icon-48.png", "usr/share/icons/hicolor/48x48/apps/com.dhplab.bleworker.png", "644"],
+    ["assets/app-icon/bleworker-icon-64.png", "usr/share/icons/hicolor/64x64/apps/com.dhplab.bleworker.png", "644"],
+    ["assets/app-icon/bleworker-icon-128.png", "usr/share/icons/hicolor/128x128/apps/com.dhplab.bleworker.png", "644"],
+    ["assets/app-icon/bleworker-icon-256.png", "usr/share/icons/hicolor/256x256/apps/com.dhplab.bleworker.png", "644"],
+    ["assets/app-icon/bleworker-icon-512.png", "usr/share/icons/hicolor/512x512/apps/com.dhplab.bleworker.png", "644"],
+    ["../../LICENSE-MIT", "usr/share/doc/bleworker/", "644"],
+    ["../../LICENSE-APACHE", "usr/share/doc/bleworker/", "644"],
+    ["../../THIRD-PARTY-NOTICES.txt", "usr/share/doc/bleworker/", "644"],
+    ["../../README.md", "usr/share/doc/bleworker/", "644"],
+]

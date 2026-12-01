@@ -34,12 +34,40 @@ There is no macOS build. Some features depend on the platform's Bluetooth stack 
 BlueZ always scans actively, and Windows fixes the advertised name of a GATT server to the PC name);
 the app shows these limitations where they apply.
 
-**Known issues:** Windows has open issues with reconnecting and with the GATT server's
-advertising, and both platforms have documented limitations; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+**Known issues:** on Windows, reconnecting to the same device can stall during service
+discovery; both platforms have documented limitations. See
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+## Install
+
+Download a package from the
+[Releases page](https://github.com/donghyunpark-dhplab/BLEWorker/releases):
+
+- **Windows:** `BLEWorker-Setup-<version>.exe` (installs for the current user, no administrator
+  rights needed), or the portable `BLEWorker-<version>-windows-x64.zip`. The files are not
+  code-signed, so Windows SmartScreen may show a warning; choose **More info → Run anyway**.
+- **Linux (x86_64):** the Debian package, for Ubuntu 22.04+ / Debian 12+ with BlueZ
+  (`bluetoothd`) running:
+
+  ```sh
+  sudo apt install ./bleworker_<version>-1_amd64.deb
+  ```
+
+  or the AppImage, which needs no installation:
+
+  ```sh
+  chmod +x BLEWorker-<version>-x86_64.AppImage
+  ./BLEWorker-<version>-x86_64.AppImage
+  ```
+
+Release builds include the simulator: `bleworker --sim` starts with virtual devices and no
+Bluetooth hardware. Like the source, they show Bluetooth SIG numbers instead of names (for
+example company `0x0059`); to build the app with names, see
+[docs/BUILDING.md](docs/BUILDING.md#bluetooth-sig-name-tables).
 
 ## Getting started
 
-BLEWorker is built from source. You need Rust 1.95 or newer; on Windows also the MSVC build tools
+To build from source, you need Rust 1.95 or newer; on Windows also the MSVC build tools
 with a Windows SDK. Linux needs no C library development packages.
 
 ```sh

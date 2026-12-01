@@ -188,6 +188,29 @@ It needs `cargo` and `rustc` in `PATH`. Run it after changing dependencies or th
 Licence texts that a dependency's package does not include are kept in `third-party/`; see
 [third-party/README.md](../third-party/README.md).
 
+## Packaging
+
+Release packages are built with the `sim` feature and the stub SIG tables of the public source.
+Output goes to `dist/`.
+
+- **Linux** (on Ubuntu/Debian x86_64; prerequisites in the script header):
+
+  ```sh
+  bash installer/build-linux.sh              # .deb and AppImage
+  bash installer/build-linux.sh --deb        # or only one of them
+  bash installer/build-linux.sh --appimage
+  ```
+
+  It links against glibc 2.35 with `cargo-zigbuild` (Ubuntu 22.04+, Debian 12+) and checks it,
+  runs the third-party notices check, and packages `dist/bleworker_<version>-1_amd64.deb` (with
+  `cargo-deb`, metadata in `crates/app-egui/Cargo.toml`) and
+  `dist/BLEWorker-<version>-x86_64.AppImage`. zig, appimagetool, the AppImage runtime and the
+  libraries bundled in the AppImage (`libxkbcommon`, `libxkbcommon-x11`, `libxcb-xkb` from
+  Ubuntu 22.04, used only when the system lacks `libxkbcommon-x11`) are downloaded at pinned
+  versions and checked by SHA-256. Desktop entry, AppStream metadata and `AppRun` are in
+  `packaging/linux/`.
+- **Windows:** `installer/build.ps1` builds the Inno Setup installer and the portable zip.
+
 ## Where data is stored
 
 The app data folder is:

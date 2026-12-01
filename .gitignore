@@ -17,3 +17,6 @@ Thumbs.db
 .env.*
 *.pfx
 *.p12
+
+# Release packages (installer/build-linux.sh, installer/build.ps1)
+dist/

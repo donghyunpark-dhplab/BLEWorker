@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=BLEWorker
+GenericName=Bluetooth LE Development Tool
+Comment=Develop and debug Bluetooth Low Energy devices: scanner, GATT client, GATT server and beacon
+Exec=bleworker
+Icon=com.dhplab.bleworker
+Terminal=false
+Categories=Development;Debugger;
+Keywords=Bluetooth;BLE;GATT;Beacon;Scanner;BlueZ;
+StartupNotify=true
+StartupWMClass=com.dhplab.bleworker

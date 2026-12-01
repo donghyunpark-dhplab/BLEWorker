@@ -26,14 +26,16 @@ These come from Windows and cannot be worked around in BLEWorker.
 
 - **Reconnecting can time out during service discovery** (*under investigation*). A connection
   attempt sometimes stops partway through GATT service discovery and fails with a connection
-  timeout. It happens most often when reconnecting right after a disconnect, but has also been
-  seen on a first connection. The link comes up, and Windows stops sending requests in the middle
-  of discovery until the attempt is cancelled. One case seen: a phone that advertises with
-  extended advertising (Bluetooth 5 Advertising Extension) times out on reconnect, while legacy
-  advertising works. The same devices reconnect without problems on Linux.
-- **Not yet verified on Windows hardware**: pairing and unpairing, receiving indications, and
-  running macros against a real device. (The GATT server has been verified with a Linux Central:
-  reads, writes with and without response, notifications and reconnects.)
+  timeout. It happens mostly when reconnecting to a device address that was connected before,
+  and has occasionally been seen on a first connection. The link comes up, and Windows stops
+  answering in the middle of discovery until the attempt is cancelled. Seen with Intel and
+  MediaTek adapters. When the other device changes its address (for example a phone restarting
+  its advertising), the next connection works. The same devices reconnect without problems on
+  Linux.
+- **Not yet verified on Windows hardware**: running macros against a real device. (Verified:
+  pairing with numeric comparison and unpairing, with a phone; receiving notifications and
+  indications from a Linux GATT server; the GATT server with a Linux Central: reads, writes with
+  and without response, notifications and reconnects.)
 
 ## Linux (BlueZ)
 

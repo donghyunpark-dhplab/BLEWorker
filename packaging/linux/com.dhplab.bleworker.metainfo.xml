@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata, named <id>.metainfo.xml. The AppImage has it as <id>.appdata.xml (see installer/build-linux.sh). -->
+<component type="desktop-application">
+  <id>com.dhplab.bleworker</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>BLEWorker</name>
+  <summary>Develop and debug Bluetooth Low Energy devices</summary>
+  <description>
+    <p>
+      A desktop tool for developing and debugging Bluetooth Low Energy (BLE) devices, apps and
+      firmware. The PC can act as a Central (scan, connect, GATT operations) and as a Peripheral
+      (virtual GATT server and beacon). It uses the system's BlueZ Bluetooth stack.
+    </p>
+    <ul>
+      <li>Scanner with decoded advertising data, filters and an RSSI chart</li>
+      <li>Radar and Find mode to locate a device by signal strength</li>
+      <li>Several connections with a GATT tree, read, write, notify and pairing</li>
+      <li>Peripheral: GATT server profiles, responder rules and beacons</li>
+      <li>Macros, value parsers and a packet log with export</li>
+    </ul>
+    <p>
+      BLEWorker sends nothing over the network: no update checks, no telemetry. A simulated
+      adapter (bleworker --sim) lets you try every screen without Bluetooth hardware.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.dhplab.bleworker.desktop</launchable>
+  <url type="homepage">https://github.com/donghyunpark-dhplab/BLEWorker</url>
+  <url type="vcs-browser">https://github.com/donghyunpark-dhplab/BLEWorker</url>
+  <developer id="com.dhplab">
+    <name>DHPLab Consulting</name>
+  </developer>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <keywords>
+    <keyword>Bluetooth</keyword>
+    <keyword>BLE</keyword>
+    <keyword>GATT</keyword>
+    <keyword>BlueZ</keyword>
+  </keywords>
+  <provides>
+    <binary>bleworker</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">760</display_length>
+  </requires>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-01"/>
+  </releases>
+</component>

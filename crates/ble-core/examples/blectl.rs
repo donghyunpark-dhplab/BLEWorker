@@ -60,6 +60,18 @@
 //! blectl session AA:BB:CC:DD:EE:FF "read 2a00" "write aaa1 01ff" "subscribe aaa2 notify" "wait 5"
 //! ```
 //!
+//! # `peripheral <s> [--no-notify]` demo GATT server
+//!
+//! Service `b1e0c0de-0001-4000-8000-00000000b1e0` with these characteristics (UUID prefix
+//! `b1e0c0de-`, suffix `-4000-8000-00000000b1e0`):
+//!
+//! - `0002`: read/write value (initially "Hello")
+//! - `0003`: read/notify, a little-endian u32 counter notified every second
+//! - `0004`: write/write-without-response, echoed as a notify on `0003`
+//! - `0005`: read/indicate, the same counter indicated every second (initially 4 zero bytes)
+//!
+//! `--no-notify` stops the periodic updates on both `0003` and `0005`.
+//!
 //! # Without hardware
 //!
 //! Built with `--features sim`, the global `--sim` flag runs any command against the
@@ -331,9 +343,11 @@ const DEMO_SERVICE: &str = "b1e0c0de-0001-4000-8000-00000000b1e0";
 const DEMO_RW: &str = "b1e0c0de-0002-4000-8000-00000000b1e0";
 const DEMO_NOTIFY: &str = "b1e0c0de-0003-4000-8000-00000000b1e0";
 const DEMO_ECHO_IN: &str = "b1e0c0de-0004-4000-8000-00000000b1e0";
+const DEMO_INDICATE: &str = "b1e0c0de-0005-4000-8000-00000000b1e0";
 
-/// A small built-in GATT server: a read/write value, a notify counter and an echo input
-/// (writes to it are echoed on the notify characteristic by a responder).
+/// A small built-in GATT server: a read/write value, a notify counter, an echo input
+/// (writes to it are echoed on the notify characteristic by a responder) and an indicate
+/// counter (the same value as the notify counter, sent as an indication).
 fn demo_profile() -> PeripheralProfile {
     let ch = |uuid: &str, props: Vec<PeripheralCharProperty>, init: &str, desc: &str| {
         PeripheralCharacteristic {
@@ -369,6 +383,15 @@ fn demo_profile() -> PeripheralProfile {
                     ],
                     "",
                     "echo input",
+                ),
+                ch(
+                    DEMO_INDICATE,
+                    vec![
+                        PeripheralCharProperty::Read,
+                        PeripheralCharProperty::Indicate,
+                    ],
+                    "00000000",
+                    "counter (indicate)",
                 ),
             ],
         }],
@@ -1146,7 +1169,13 @@ async fn run(core: &BleCore, printer: &Printer, args: &Args) -> CoreResult<()> {
                 if notify {
                     counter = counter.wrapping_add(1);
                     let hex = ble_core::hex::encode(&counter.to_le_bytes());
-                    core.peripheral_notify(DEMO_NOTIFY.to_owned(), hex).await?;
+                    core.peripheral_notify(DEMO_NOTIFY.to_owned(), hex.clone())
+                        .await?;
+                    // 0005 has the indicate property, so the backend sends an indication.
+                    // A failed (e.g. unconfirmed) indication must not stop the demo server.
+                    if let Err(e) = core.peripheral_notify(DEMO_INDICATE.to_owned(), hex).await {
+                        eprintln!("warning: indicate on 0005 failed: {e}");
+                    }
                 }
             }
             core.peripheral_stop().await?;
