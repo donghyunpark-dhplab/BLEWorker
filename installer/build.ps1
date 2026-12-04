@@ -8,7 +8,8 @@
 # cargo and node are looked up on PATH only.
 # Run it only in the public repository or in an export-public.mjs copy of it: the build stops
 # unless the Bluetooth SIG name tables are the stubs (they are not redistributable).
-# Steps: SIG stub check -> release build -> third-party notices check -> installer -> zip.
+# Steps: SIG stub check -> rustflags environment check -> release build
+#        -> exe import check (no C runtime DLL) -> third-party notices check -> installer -> zip.
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -86,17 +87,30 @@ foreach ($name in 'company_ids.gen.rs', 'gatt_names.gen.rs', 'ad_types.gen.rs') 
     }
 }
 
-# --- 2. Release build ---
+# --- 2. Rustflags from the environment would replace .cargo\config.toml (+crt-static, docs/BUILDING.md) ---
+foreach ($var in @('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS')) {
+    $value = [Environment]::GetEnvironmentVariable($var)
+    if (-not [string]::IsNullOrEmpty($value)) {
+        throw "$var is set ('$value'). It replaces the rustflags in .cargo\config.toml (+crt-static). Clear it and run again."
+    }
+}
+
+# --- 3. Release build ---
 Write-Host '== cargo build -p app-egui --release --features sim'
 & $cargo build -p app-egui --release --features sim
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed (exit code $LASTEXITCODE)" }
 
-# --- 3. Third-party notices must be up to date ---
+# --- 4. The exe must not import the C runtime from DLLs (docs/BUILDING.md) ---
+Write-Host '== exe import check'
+& (Join-Path $PSScriptRoot 'check-imports.ps1') -Path 'target\release\bleworker.exe'
+if ($LASTEXITCODE -ne 0) { throw "exe import check failed (exit code $LASTEXITCODE)" }
+
+# --- 5. Third-party notices must be up to date ---
 Write-Host '== third-party notices check'
 & $node scripts/gen-third-party-notices.mjs --check
 if ($LASTEXITCODE -ne 0) { throw "Third-party notices check failed (exit code $LASTEXITCODE)" }
 
-# --- 4. Files that go into the installer and the zip ---
+# --- 6. Files that go into the installer and the zip ---
 $shipped = @(
     'target\release\bleworker.exe',
     'LICENSE-MIT',
@@ -108,14 +122,14 @@ foreach ($rel in $shipped) {
     if (-not (Test-Path (Join-Path $root $rel))) { throw "Missing file: $rel" }
 }
 
-# --- 5. Installer ---
+# --- 7. Installer ---
 Write-Host '== Inno Setup'
 & $iscc "/DAppVersion=$version" 'installer\bleworker.iss'
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed (exit code $LASTEXITCODE)" }
 $setup = Join-Path $root "dist\BLEWorker-$version-windows-x64-setup.exe"
 if (-not (Test-Path $setup)) { throw "Installer was not created: $setup" }
 
-# --- 6. Portable zip (one top-level folder BLEWorker-<version>/ holding the files) ---
+# --- 8. Portable zip (one top-level folder BLEWorker-<version>/ holding the files) ---
 # Entries are written with System.IO.Compression so that their names use "/" as the
 # separator (Compress-Archive in Windows PowerShell 5.1 can write "\", which breaks
 # extraction on other systems).

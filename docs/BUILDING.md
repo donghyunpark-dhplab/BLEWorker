@@ -50,6 +50,11 @@ cargo run -p app-egui --release          # run with the platform Bluetooth backe
 
 The release build on Windows has no console window. Debug builds also log to stderr.
 
+On Windows, `.cargo/config.toml` links the C runtime (VC++ runtime and UCRT) statically
+(`+crt-static`), so `bleworker.exe` runs without the Visual C++ Redistributable. `RUSTFLAGS` or
+`CARGO_ENCODED_RUSTFLAGS` in the environment replace that setting: build from the repository root
+without them.
+
 ### Simulator
 
 The `sim` feature adds a simulated adapter with virtual devices, so the whole UI can be used
@@ -209,7 +214,9 @@ Output goes to `dist/`.
   Ubuntu 22.04, used only when the system lacks `libxkbcommon-x11`) are downloaded at pinned
   versions and checked by SHA-256. Desktop entry, AppStream metadata and `AppRun` are in
   `packaging/linux/`.
-- **Windows:** `installer/build.ps1` builds the Inno Setup installer and the portable zip.
+- **Windows:** `installer/build.ps1` builds the Inno Setup installer and the portable zip. It stops
+  when `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` is set, and after the release build
+  `installer/check-imports.ps1` checks that `bleworker.exe` imports no C runtime DLL.
 
 Release files are named `BLEWorker-<version>-<os>-x64` with the format's extension (`-setup.exe`,
 `.zip`, `.deb`, `.AppImage`).

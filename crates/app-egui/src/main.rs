@@ -62,6 +62,9 @@ fn sim_args(args: &[String]) -> Option<Option<u32>> {
 /// Simulator on an adapter without the peripheral role (implies `--sim`).
 const SIM_NO_PERIPHERAL: &str = "--sim-no-peripheral";
 
+/// Window title: the product name and its version, e.g. "BLEWorker 0.1.1".
+const WINDOW_TITLE: &str = concat!("BLEWorker ", env!("CARGO_PKG_VERSION"));
+
 fn parse_stress(v: Option<&str>) -> u32 {
     match v.map(str::parse::<u32>) {
         Some(Ok(n)) => n,
@@ -128,7 +131,7 @@ fn main() -> ExitCode {
     // `app_id` is the app identifier `com.dhplab.bleworker` (also the data folder's name): X11
     // `WM_CLASS` / Wayland `app_id`, which a .desktop entry (`StartupWMClass`) matches the window by.
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("BLEWorker")
+        .with_title(WINDOW_TITLE)
         .with_app_id(settings::APP_ID)
         .with_inner_size([1280.0, 820.0])
         .with_min_inner_size([760.0, 480.0]);
