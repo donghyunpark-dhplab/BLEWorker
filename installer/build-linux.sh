@@ -155,6 +155,9 @@ for n in 16 24 32 48 64 128 256 512; do
         "$APPDIR/usr/share/icons/hicolor/${n}x${n}/apps/com.dhplab.bleworker.png"
 done
 cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.txt README.md "$DOC/"
+# Licences of the components inside the AppImage type 2 runtime (the start of the AppImage file).
+mkdir -p "$DOC/appimage-runtime"
+cp packaging/linux/appimage-runtime/*.txt "$DOC/appimage-runtime/"
 
 # Bundled libraries: unpack each pinned Ubuntu package, take the library and its copyright file.
 {
@@ -162,6 +165,11 @@ cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.txt README.md "$DOC/"
     echo "Taken unmodified from the Ubuntu 22.04 LTS (jammy) packages below. AppRun uses them only"
     echo "when the system has no libxkbcommon-x11.so.0. Each package's copyright file is in"
     echo "bundled/<package>/copyright."
+    echo
+    echo "The AppImage file itself starts with the AppImage type 2 runtime $RUNTIME_VERSION (not part of"
+    echo "usr/lib). It is a statically linked program with its own components (libfuse, squashfuse,"
+    echo "zstd, zlib, musl libc, mimalloc). Their licences and sources are in appimage-runtime/"
+    echo "(start with appimage-runtime/README.txt)."
     echo
     printf '%-20s %-16s %s\n' "Package" "Version" "File"
 } >"$DOC/BUNDLED-LIBRARIES.txt"
