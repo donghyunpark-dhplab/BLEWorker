@@ -72,8 +72,9 @@ Connections and Peripheral tabs.
     application, so other applications using that device lose the link too.
   - Unpairing drops the link for the whole PC, whoever opened it.
 - **Peripheral and beacon**
-  - The advertised name, advertising interval and Tx Power are applied only with BlueZ 5.77 or
-    later; older versions advertise with the system defaults.
+  - The advertised name is the profile name. The advertising interval (100–150 ms) is set only
+    with BlueZ 5.77 or later; older versions advertise at the system default. Tx Power is not
+    advertised.
   - A non-connectable beacon is sent from a random address (NRPA), not the adapter address.
   - Incoming pairing requests are handled by the system (desktop) Bluetooth agent, which asks the
     user. BLEWorker only answers pairings it starts itself.
