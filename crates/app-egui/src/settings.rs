@@ -35,7 +35,9 @@ pub struct UiSettings {
     pub theme: ThemePreference,
     pub tab: Tab,
     pub log_dock_height: f32,
-    pub log_dock_collapsed: bool,
+    /// The user's own open/folded choice; `None` until they make one (the app then decides by
+    /// the window height, decision 4-7).
+    pub log_dock_collapsed: Option<bool>,
     /// Backend packet-log ring-buffer capacity (`log_set_capacity`). Optional in the file;
     /// re-applied at start-up.
     pub log_capacity: u32,
@@ -55,7 +57,7 @@ impl Default for UiSettings {
             theme: ThemePreference::System,
             tab: Tab::Scan,
             log_dock_height: LOG_DOCK_DEFAULT_HEIGHT,
-            log_dock_collapsed: false,
+            log_dock_collapsed: None,
             log_capacity: BACKEND_LOG_DEFAULT_CAPACITY,
             scan: ScanPrefs::default(),
             radar: RadarPrefs::default(),
@@ -115,7 +117,8 @@ impl UiSettings {
         }
         if let Some(v) = obj.get("logDockCollapsed") {
             match v.as_bool() {
-                Some(b) => s.log_dock_collapsed = b,
+                Some(b) => s.log_dock_collapsed = Some(b),
+                None if v.is_null() => {}
                 None => bad("logDockCollapsed", v),
             }
         }
@@ -198,7 +201,7 @@ mod tests {
             theme: ThemePreference::Light,
             tab: Tab::Settings,
             log_dock_height: 333.0,
-            log_dock_collapsed: true,
+            log_dock_collapsed: Some(true),
             log_capacity: 100_000,
             scan: ScanPrefs {
                 sort_key: crate::model::scan::SortKey::Name,
@@ -241,7 +244,7 @@ mod tests {
         assert_eq!(s.theme, ThemePreference::Dark);
         assert_eq!(s.tab, Tab::Scan);
         assert_eq!(s.log_dock_height, 120.0, "clamped to the minimum");
-        assert!(!s.log_dock_collapsed);
+        assert_eq!(s.log_dock_collapsed, None);
         assert_eq!(s.log_capacity, BACKEND_LOG_DEFAULT_CAPACITY);
         assert_eq!(p.len(), 4, "{p:?}");
 

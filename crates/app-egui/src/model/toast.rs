@@ -21,6 +21,9 @@ pub struct Toast {
     pub id: u64,
     pub kind: ToastKind,
     pub title: String,
+    /// What it means in the app's words, under the title (an error's translated code).
+    pub hint: Option<String>,
+    /// The backend's or OS's own words, small and dimmed (TST-1, decision 4-4).
     pub detail: Option<String>,
     /// When it disappears (seconds, same clock as `now`); `None` = sticky.
     pub expires_at: Option<f64>,
@@ -72,12 +75,29 @@ impl ToastModel {
             id,
             kind,
             title,
+            hint: None,
             detail: detail.filter(|d| !d.is_empty()),
             expires_at: timeout.map(|t| now + t),
         });
         if self.toasts.len() > MAX_TOASTS {
             let excess = self.toasts.len() - MAX_TOASTS;
             self.toasts.drain(..excess);
+        }
+        id
+    }
+
+    /// [`ToastModel::push`] with a hint line between the title and the detail.
+    pub fn push_with_hint(
+        &mut self,
+        kind: ToastKind,
+        title: String,
+        hint: Option<String>,
+        detail: Option<String>,
+        now: f64,
+    ) -> u64 {
+        let id = self.push(kind, title, detail, now);
+        if let Some(t) = self.toasts.iter_mut().find(|t| t.id == id) {
+            t.hint = hint.filter(|h| !h.is_empty());
         }
         id
     }

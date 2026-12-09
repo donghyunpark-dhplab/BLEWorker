@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use ble_core::types::{ConnectionState, MacroRunState};
-use eframe::egui::{self, Align, Color32, CornerRadius, Layout, RichText, Stroke, Ui, vec2};
+use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Ui, vec2};
 
 use super::MacrosPage;
 use crate::i18n::t;
@@ -14,6 +14,10 @@ use crate::model::macros::run::{MacroRun, run_fraction};
 use crate::theme::Palette;
 use crate::widgets::editor::{self, FieldStyle};
 use crate::widgets::icons::{self, ButtonKind, Icon};
+use worker_ui::toolbar::{Block, toolbar};
+
+/// Width of the manual address field next to the target list.
+const ADDRESS_W: f32 = 176.0;
 
 /// What the user asked for in the panel this frame.
 pub enum RunAction {
@@ -21,13 +25,15 @@ pub enum RunAction {
     Stop(String),
 }
 
-fn state_color(p: &Palette, state: MacroRunState, failed_iterations: u32) -> Color32 {
+/// The state colour of a run (STS-3, COL-1): running green, finished or stopped gray, finished
+/// with failed iterations yellow, failed red. Never the accent (that is for what is chosen).
+pub(super) fn state_color(_p: &Palette, state: MacroRunState, failed_iterations: u32) -> Color32 {
+    use worker_ui::theme::{STATE_GRAY, STATE_GREEN, STATE_RED, STATE_YELLOW};
     match state {
-        MacroRunState::Done if failed_iterations > 0 => p.warn,
-        MacroRunState::Done => p.ok,
-        MacroRunState::Failed => p.err,
-        MacroRunState::Stopped => p.warn,
-        _ => p.accent,
+        MacroRunState::Done if failed_iterations > 0 => STATE_YELLOW,
+        MacroRunState::Done | MacroRunState::Stopped => STATE_GRAY,
+        MacroRunState::Failed => STATE_RED,
+        _ => STATE_GREEN,
     }
 }
 
@@ -71,14 +77,45 @@ impl MacrosPage {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(t("macros.run.target"))
-                            .size(11.0)
-                            .strong()
-                            .color(p.fg_muted),
-                    );
-                    // Items: connected devices (by index), then "enter an address".
+                // SPC-1: the target on the left and the run button at the right wrap by group
+                // (N15), so neither is cut at a narrow width; the hint has a line of its own.
+                let grid = super::editor::form_grid(ui);
+                toolbar(ui, "macro_run_bar", &[false], &[false], |ui, block, _| {
+                    if block == Block::Right {
+                        if running {
+                            if let Some(r) = run
+                                && icons::button(
+                                    ui,
+                                    ButtonKind::Default,
+                                    Some(Icon::Square),
+                                    &t("macros.run.stop"),
+                                    true,
+                                )
+                                .clicked()
+                            {
+                                action = Some(RunAction::Stop(r.run_id.clone()));
+                            }
+                        } else {
+                            // BTN-4: with no step there is nothing to run; the reason is the
+                            // disabled button's tooltip (not a second line over the steps).
+                            let no_steps = draft.steps.is_empty();
+                            let run_btn = icons::button(
+                                ui,
+                                ButtonKind::Primary,
+                                Some(if busy { Icon::LoaderCircle } else { Icon::Play }),
+                                &t("macros.run.start"),
+                                normalized.is_some() && !busy && !no_steps,
+                            );
+                            let reason = no_steps.then(|| t("macros.issue.noSteps"));
+                            if crate::widgets::why_disabled(run_btn, reason.as_deref()).clicked()
+                                && let Some(a) = &normalized
+                            {
+                                action = Some(RunAction::Run(a.clone()));
+                            }
+                        }
+                        return;
+                    }
+                    // The same label and input columns as the form under it (FRM-1).
                     let manual_idx = connected.len();
                     let mut items: Vec<(usize, String)> = connected
                         .iter()
@@ -91,60 +128,54 @@ impl MacrosPage {
                     } else {
                         in_list.unwrap_or(manual_idx)
                     };
-                    if editor::select(ui, "macro_target", &mut idx, &items, 256.0, !running) {
-                        if idx == manual_idx {
-                            self.manual_target = true;
-                            self.target.clear();
+                    grid.row(ui, &t("macros.run.target"), None, None, |ui| {
+                        let gap = ui.spacing().item_spacing.x;
+                        let room = ui.available_width();
+                        let address_w = if manual {
+                            ADDRESS_W.min(room / 2.0)
                         } else {
-                            self.manual_target = false;
-                            self.target.clone_from(&connected[idx].0);
-                        }
-                    }
-                    if manual {
-                        let invalid = !self.target.is_empty() && normalized.is_none();
-                        editor::text_field(
-                            ui,
-                            &mut self.target,
-                            FieldStyle::default()
-                                .width(176.0)
-                                .mono()
-                                .hint("AA:BB:CC:DD:EE:FF")
-                                .invalid(invalid)
-                                .enabled(!running),
-                        )
-                        .on_hover_text(t("macros.run.address"));
-                    }
-                    if connected.is_empty() {
-                        editor::faint(ui, &t("macros.run.noConnections"));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if running {
-                            if let Some(r) = run
-                                && icons::button(
-                                    ui,
-                                    ButtonKind::Danger,
-                                    Some(Icon::Square),
-                                    &t("macros.run.stop"),
-                                    true,
-                                )
-                                .clicked()
-                            {
-                                action = Some(RunAction::Stop(r.run_id.clone()));
-                            }
-                        } else if icons::button(
-                            ui,
-                            ButtonKind::Primary,
-                            Some(if busy { Icon::LoaderCircle } else { Icon::Play }),
-                            &t("macros.run.start"),
-                            normalized.is_some() && !busy,
-                        )
-                        .clicked()
-                            && let Some(a) = &normalized
+                            0.0
+                        };
+                        let select_w =
+                            (room - address_w - if manual { gap } else { 0.0 }).max(80.0);
+                        if editor::select(ui, "macro_target", &mut idx, &items, select_w, !running)
                         {
-                            action = Some(RunAction::Run(a.clone()));
+                            if idx == manual_idx {
+                                self.manual_target = true;
+                                self.target.clear();
+                            } else {
+                                self.manual_target = false;
+                                self.target.clone_from(&connected[idx].0);
+                            }
+                        }
+                        if manual {
+                            let invalid = !self.target.is_empty() && normalized.is_none();
+                            crate::widgets::fixed_width(ui, address_w, |ui| {
+                                editor::text_field(
+                                    ui,
+                                    &mut self.target,
+                                    FieldStyle::default()
+                                        .width(address_w)
+                                        .mono()
+                                        .hint("AA:BB:CC:DD:EE:FF")
+                                        .invalid(invalid)
+                                        .enabled(!running),
+                                )
+                                .on_hover_text(t("macros.run.address"))
+                            });
                         }
                     });
                 });
+                if connected.is_empty() {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(t("macros.run.noConnections"))
+                                .small()
+                                .color(p.fg_faint),
+                        )
+                        .wrap(),
+                    );
+                }
 
                 if let Some(run) = run {
                     progress(ui, p, draft, run, running);
@@ -187,10 +218,10 @@ fn progress(ui: &mut Ui, p: &Palette, draft: &MacroDraft, run: &MacroRun, runnin
         let muted = |ui: &mut Ui, label: &str, value: String, tail: Option<String>| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
-                ui.label(RichText::new(label).size(12.0).color(p.fg_muted));
-                ui.label(RichText::new(value).size(12.0).strong().color(p.fg));
+                ui.label(RichText::new(label).color(p.fg_muted));
+                ui.label(RichText::new(value).strong().color(p.fg));
                 if let Some(tail) = tail {
-                    ui.label(RichText::new(tail).size(12.0).color(p.fg_muted));
+                    ui.label(RichText::new(tail).color(p.fg_muted));
                 }
             });
         };
@@ -205,7 +236,7 @@ fn progress(ui: &mut Ui, p: &Palette, draft: &MacroDraft, run: &MacroRun, runnin
             ui,
             &t("macros.run.step"),
             run.current_step
-                .map_or_else(|| "—".to_owned(), |s| (s + 1).to_string()),
+                .map_or_else(|| "–".to_owned(), |s| (s + 1).to_string()),
             Some(format!(
                 "/ {}  ({done_steps}/{total_steps})",
                 draft.steps.len()
@@ -215,14 +246,9 @@ fn progress(ui: &mut Ui, p: &Palette, draft: &MacroDraft, run: &MacroRun, runnin
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             editor::status_dot(ui, p.ok);
-            ui.label(
-                RichText::new(format!("{} ", t("macros.run.passed")))
-                    .size(12.0)
-                    .color(p.ok),
-            );
+            ui.label(RichText::new(format!("{} ", t("macros.run.passed"))).color(p.ok));
             ui.label(
                 RichText::new(run.passed_iterations.to_string())
-                    .size(12.0)
                     .strong()
                     .color(p.ok),
             );
@@ -242,21 +268,16 @@ fn progress(ui: &mut Ui, p: &Palette, draft: &MacroDraft, run: &MacroRun, runnin
                     p.fg_faint
                 },
             );
-            ui.label(
-                RichText::new(format!("{} ", t("macros.run.failed")))
-                    .size(12.0)
-                    .color(failed_color),
-            );
+            ui.label(RichText::new(format!("{} ", t("macros.run.failed"))).color(failed_color));
             ui.label(
                 RichText::new(run.failed_iterations.to_string())
-                    .size(12.0)
                     .strong()
                     .color(failed_color),
             );
         });
         ui.label(
             RichText::new(&run.address)
-                .size(11.0)
+                .small()
                 .family(egui::FontFamily::Monospace)
                 .color(p.fg_faint),
         );
@@ -281,7 +302,7 @@ fn progress(ui: &mut Ui, p: &Palette, draft: &MacroDraft, run: &MacroRun, runnin
         && let Some(msg) = &run.message
     {
         ui.add(
-            egui::Label::new(RichText::new(msg).size(12.0).color(p.fg_muted))
+            egui::Label::new(RichText::new(msg).color(p.fg_muted))
                 .wrap()
                 .selectable(true),
         );

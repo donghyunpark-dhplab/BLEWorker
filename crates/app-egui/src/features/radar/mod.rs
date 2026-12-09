@@ -16,12 +16,15 @@ use std::time::Duration;
 
 use ble_core::types::ConnectionState;
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Layout, Pos2, Rect, RichText,
-    Sense, Stroke, Ui, pos2, vec2,
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, Layout, Pos2, Rect, RichText, Sense,
+    Stroke, TextStyle, Ui, pos2, vec2,
 };
+use worker_ui::icons::ICON_SMALL;
+use worker_ui::panel::{PanelTexts, SidePanel};
+use worker_ui::toolbar::{Block, toolbar};
 
 use crate::bridge::Bridge;
-use crate::features::scan::{self, ScanPage};
+use crate::features::scan::{self, CONTROL_GROUPS, ScanPage};
 use crate::i18n::{fmt_count, t, t_with};
 use crate::model::Model;
 use crate::model::fmt::now_ms;
@@ -38,12 +41,14 @@ use crate::model::scan::distance::{
 use crate::model::toast::ToastKind;
 use crate::repaint;
 use crate::theme::{self, Palette};
+use crate::widgets;
 use crate::widgets::icons::{self, ButtonKind, Icon};
 use crate::widgets::number_field::number_field;
 
 /// Frame interval of the sweep animation (≈ 30 fps).
 const FRAME: Duration = Duration::from_millis(33);
-const TOOLBAR_H: f32 = 40.0;
+/// Vertical room above and below the rows of the tool bar.
+const BAR_MARGIN: i8 = 7;
 
 #[derive(Default)]
 pub struct RadarPage {
@@ -74,20 +79,27 @@ impl RadarPage {
         let detail_address = finder_target
             .clone()
             .or_else(|| model.ui.selected_address.clone());
-        let detail = egui::Panel::right("radar_detail")
-            .resizable(true)
-            .default_size(model.radar.prefs.detail_width)
-            .size_range(RADAR_DETAIL_MIN_WIDTH..=RADAR_DETAIL_MAX_WIDTH)
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(p.surface))
-            .show(ui, |ui| {
-                let r = ui.max_rect();
-                ui.painter()
-                    .vline(r.left() + 0.5, r.y_range(), Stroke::new(1.0, p.line));
-                scan.show_radar_detail(ui, &p, bridge, model, detail_address);
-            });
-        let w = detail.response.rect.width().round();
-        if (RADAR_DETAIL_MIN_WIDTH..=RADAR_DETAIL_MAX_WIDTH).contains(&w)
+        // PNL-1: the panel folds in a narrow window and has its show and hide buttons.
+        let title = t("scan.detail.title");
+        let hide = t("scan.detail.panelHide");
+        let show = t("scan.detail.panelShow");
+        let panel = SidePanel {
+            min_width: RADAR_DETAIL_MIN_WIDTH,
+            max_width: RADAR_DETAIL_MAX_WIDTH,
+            default_width: model.radar.prefs.detail_width,
+            ..SidePanel::default()
+        };
+        let texts = PanelTexts {
+            title: &title,
+            hide: &hide,
+            show: &show,
+        };
+        let detail = panel.show_right(ui, "radar_detail", &texts, |ui| {
+            scan.show_radar_detail(ui, &p, bridge, model, detail_address);
+        });
+        let w = detail.rect.width().round();
+        if detail.inner.is_some()
+            && (RADAR_DETAIL_MIN_WIDTH..=RADAR_DETAIL_MAX_WIDTH).contains(&w)
             && (w - model.radar.prefs.detail_width).abs() >= 2.0
         {
             model.radar.prefs.detail_width = w;
@@ -117,25 +129,25 @@ impl RadarPage {
     ) {
         egui::Frame::NONE
             .fill(p.surface_2)
-            .inner_margin(egui::Margin::symmetric(10, 0))
+            .inner_margin(egui::Margin::symmetric(10, BAR_MARGIN))
             .show(ui, |ui| {
-                ui.set_height(TOOLBAR_H);
                 ui.set_width(ui.available_width());
-                ui.horizontal_centered(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    if finding {
-                        finder::toolbar_items(ui, p, bridge, model, scan);
-                    } else {
-                        self.radar_toolbar_items(ui, p, bridge, model, scan);
-                    }
-                });
+                ui.spacing_mut().item_spacing = vec2(10.0, 6.0);
+                if finding {
+                    finder::toolbar(ui, p, bridge, model, scan);
+                } else {
+                    self.radar_toolbar(ui, p, bridge, model, scan);
+                }
             });
         let r = ui.min_rect();
         ui.painter()
             .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
     }
 
-    fn radar_toolbar_items(
+    /// The radar's tool bar: the scan controls, pause and finder, range and path loss on the
+    /// left; the labels and settings buttons on the right. The groups wrap in a narrow window
+    /// (SPC-1).
+    fn radar_toolbar(
         &mut self,
         ui: &mut Ui,
         p: &Palette,
@@ -143,84 +155,113 @@ impl RadarPage {
         model: &mut Model,
         scan: &mut ScanPage,
     ) {
-        scan.controls(ui, p, bridge, model);
-        finder::separator(ui, p);
-        let (label, kind, icon) = if self.paused {
-            (t("radar.resume"), ButtonKind::Primary, Icon::Play)
-        } else {
-            (t("radar.pause"), ButtonKind::Default, Icon::Pause)
-        };
-        if icons::button(ui, kind, Some(icon), &label, true).clicked() {
-            self.paused = !self.paused;
-        }
-        let selected = model.ui.selected_address.clone();
-        let find = icons::button(
+        // Groups 0..CONTROL_GROUPS are the scan controls; then pause, finder, range, path loss.
+        let mut left = vec![false; CONTROL_GROUPS];
+        left.extend([true, false, true, false]);
+        let first = CONTROL_GROUPS;
+        toolbar(
             ui,
-            ButtonKind::Default,
-            Some(Icon::ScanSearch),
-            &t("radar.finder.open"),
-            selected.is_some(),
-        )
-        .on_hover_text(t("radar.finder.openHint"))
-        .on_disabled_hover_text(t("radar.finder.openHint"));
-        if find.clicked()
-            && let Some(a) = &selected
-        {
-            model.radar.open_finder(a);
-        }
-
-        let prefs = &mut model.radar.prefs;
-        ui.label(RichText::new(t("radar.range")).size(12.0).color(p.fg_muted));
-        egui::ComboBox::from_id_salt("radar_range")
-            .width(64.0)
-            .selected_text(RichText::new(format!("{} m", prefs.range)).size(12.0))
-            .show_ui(ui, |ui| {
-                for r in RADAR_RANGES {
-                    if ui
-                        .selectable_label(r == prefs.range, format!("{r} m"))
+            "radar_toolbar",
+            &left,
+            &[false, false],
+            |ui, block, i| {
+                match (block, i) {
+                    (Block::Left, i) if i < first => scan.control_group(ui, p, bridge, model, i),
+                    (Block::Left, i) if i == first => {
+                        let (label, kind, icon) = if self.paused {
+                            (t("radar.resume"), ButtonKind::Primary, Icon::Play)
+                        } else {
+                            (t("radar.pause"), ButtonKind::Default, Icon::Pause)
+                        };
+                        if icons::button(ui, kind, Some(icon), &label, true).clicked() {
+                            self.paused = !self.paused;
+                        }
+                    }
+                    (Block::Left, i) if i == first + 1 => {
+                        let selected = model.ui.selected_address.clone();
+                        let find = icons::button(
+                            ui,
+                            ButtonKind::Default,
+                            Some(Icon::ScanSearch),
+                            &t("radar.finder.open"),
+                            selected.is_some(),
+                        )
+                        .on_hover_text(t("radar.finder.openHint"))
+                        .on_disabled_hover_text(t("radar.finder.openHint"));
+                        if find.clicked()
+                            && let Some(a) = &selected
+                        {
+                            model.radar.open_finder(a);
+                        }
+                    }
+                    (Block::Left, i) if i == first + 2 => {
+                        let prefs = &mut model.radar.prefs;
+                        ui.label(RichText::new(t("radar.range")).color(p.fg_muted));
+                        egui::ComboBox::from_id_salt("radar_range")
+                            .width(64.0)
+                            .selected_text(format!("{} m", prefs.range))
+                            .show_ui(ui, |ui| {
+                                for r in RADAR_RANGES {
+                                    if ui
+                                        .selectable_label(r == prefs.range, format!("{r} m"))
+                                        .clicked()
+                                    {
+                                        prefs.set_range(r);
+                                    }
+                                }
+                            });
+                    }
+                    (Block::Left, _) => {
+                        let prefs = &mut model.radar.prefs;
+                        ui.label(RichText::new(t("radar.pathLoss")).color(p.fg_muted))
+                            .on_hover_text(t("radar.pathLossHint"));
+                        let mut n = prefs.path_loss;
+                        ui.spacing_mut().slider_width = 96.0;
+                        let slider = ui
+                            .add(
+                                egui::Slider::new(&mut n, PATH_LOSS_MIN..=PATH_LOSS_MAX)
+                                    .step_by(0.1)
+                                    .show_value(false),
+                            )
+                            .on_hover_text(t("radar.pathLossHint"));
+                        if slider.changed() {
+                            prefs.set_path_loss(n);
+                        }
+                        ui.label(
+                            RichText::new(format!("{:.1}", prefs.path_loss))
+                                .monospace()
+                                .color(p.fg),
+                        );
+                    }
+                    (Block::Right, 0) => {
+                        // Medium icon button, pressed while the labels are shown.
+                        let prefs = &mut model.radar.prefs;
+                        if icons::icon_button_md(
+                            ui,
+                            Icon::Tags,
+                            &t("radar.labels"),
+                            prefs.show_labels,
+                        )
                         .clicked()
-                    {
-                        prefs.set_range(r);
+                        {
+                            prefs.show_labels = !prefs.show_labels;
+                        }
+                    }
+                    (Block::Right, _) => {
+                        // Pressed while the popover is open.
+                        let open =
+                            egui::Popup::is_id_open(ui.ctx(), ui.next_auto_id().with("popup"));
+                        let resp = icons::icon_button_md(
+                            ui,
+                            Icon::SlidersHorizontal,
+                            &t("radar.settings"),
+                            open,
+                        );
+                        settings_popover(&resp, p, &mut model.radar.prefs);
                     }
                 }
-            });
-        ui.label(
-            RichText::new(t("radar.pathLoss"))
-                .size(12.0)
-                .color(p.fg_muted),
-        )
-        .on_hover_text(t("radar.pathLossHint"));
-        let mut n = prefs.path_loss;
-        ui.spacing_mut().slider_width = 96.0;
-        let slider = ui
-            .add(
-                egui::Slider::new(&mut n, PATH_LOSS_MIN..=PATH_LOSS_MAX)
-                    .step_by(0.1)
-                    .show_value(false),
-            )
-            .on_hover_text(t("radar.pathLossHint"));
-        if slider.changed() {
-            prefs.set_path_loss(n);
-        }
-        ui.label(
-            RichText::new(format!("{:.1}", prefs.path_loss))
-                .font(FontId::monospace(12.0))
-                .color(p.fg),
+            },
         );
-
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // Medium icon buttons, pressed while the popover is open / labels are shown.
-            let open = egui::Popup::is_id_open(ui.ctx(), ui.next_auto_id().with("popup"));
-            let resp =
-                icons::icon_button_md(ui, Icon::SlidersHorizontal, &t("radar.settings"), open);
-            settings_popover(&resp, p, &mut model.radar.prefs);
-            let prefs = &mut model.radar.prefs;
-            if icons::icon_button_md(ui, Icon::Tags, &t("radar.labels"), prefs.show_labels)
-                .clicked()
-            {
-                prefs.show_labels = !prefs.show_labels;
-            }
-        });
     }
 
     // ───────────────────────────── canvas ─────────────────────────────
@@ -357,12 +398,7 @@ fn settings_popover(
         .show(|ui| {
             ui.set_width(256.0);
             ui.spacing_mut().item_spacing.y = 6.0;
-            ui.label(
-                RichText::new(t("radar.settings"))
-                    .size(12.0)
-                    .strong()
-                    .color(p.fg),
-            );
+            ui.label(RichText::new(t("radar.settings")).strong().color(p.fg));
             if let Some(v) = number_field(
                 ui,
                 "radar_ref_power",
@@ -378,7 +414,7 @@ fn settings_popover(
             ui.add(
                 egui::Label::new(
                     RichText::new(t("radar.refPowerHint"))
-                        .size(11.0)
+                        .small()
                         .color(p.fg_faint),
                 )
                 .wrap(),
@@ -457,7 +493,7 @@ fn overlays(
     paused: bool,
     raw: bool,
 ) {
-    let font = FontId::proportional(11.0);
+    let font = TextStyle::Small.resolve(&painter.ctx().global_style());
     let pad = vec2(8.0, 6.0);
     // top-left: the bearing is not a direction
     let note = painter.layout(
@@ -476,7 +512,7 @@ fn overlays(
         pad,
         18.0,
     );
-    let ir = Rect::from_min_size(r.min + vec2(7.0, 7.0), vec2(13.0, 13.0));
+    let ir = Rect::from_min_size(r.min + vec2(7.0, 7.0), vec2(ICON_SMALL, ICON_SMALL));
     icons::paint(painter, ir, Icon::Info, p.info);
 
     // top-right: count + paused
@@ -496,21 +532,18 @@ fn overlays(
         0.0,
     );
     if paused {
-        let g = painter.layout_no_wrap(
-            t("radar.paused").into_owned(),
-            FontId::proportional(11.0),
+        // The app's one badge, right edge under the count.
+        let text = t("radar.paused");
+        let w = widgets::badge_width_in(painter, &text);
+        widgets::paint_badge(
+            painter,
+            pos2(
+                r.right() - w,
+                r.bottom() + 4.0 + widgets::BADGE_HEIGHT / 2.0,
+            ),
+            &text,
             p.warn,
         );
-        let size = g.size() + vec2(12.0, 4.0);
-        let b = Align2::RIGHT_TOP.anchor_size(pos2(r.right(), r.bottom() + 4.0), size);
-        painter.rect(
-            b,
-            CornerRadius::same(2),
-            p.warn.gamma_multiply(0.15),
-            Stroke::new(1.0, p.warn.gamma_multiply(0.5)),
-            egui::StrokeKind::Inside,
-        );
-        painter.galley(b.min + vec2(6.0, 2.0), g, p.warn);
     }
 
     // bottom-left: legend
@@ -589,11 +622,11 @@ fn tooltip(ui: &Ui, p: &Palette, model: &Model, address: &str, pos: Pos2, area: 
         .connections
         .get(address)
         .is_some_and(|c| c.state == ConnectionState::Connected);
-    // Without raw advertising data connectability is unknown: "—" like the scanner.
+    // Without raw advertising data connectability is unknown: "–" like the scanner.
     let class = if connected {
         t(RadarClass::Connected.label_key())
     } else if !model.scan.raw_advertising {
-        "—".into()
+        "–".into()
     } else if d.connectable {
         t(RadarClass::Connectable.label_key())
     } else {
@@ -643,11 +676,8 @@ fn tooltip(ui: &Ui, p: &Palette, model: &Model, address: &str, pos: Pos2, area: 
                         .name
                         .clone()
                         .unwrap_or_else(|| t("scan.unnamed").into_owned());
-                    ui.add(
-                        egui::Label::new(RichText::new(name).size(12.0).strong().color(p.fg))
-                            .truncate(),
-                    );
-                    ui.label(RichText::new(class).size(11.0).color(p.fg_muted));
+                    ui.add(egui::Label::new(RichText::new(name).strong().color(p.fg)).truncate());
+                    ui.label(RichText::new(class).small().color(p.fg_muted));
                     ui.add_space(3.0);
                     for (k, v) in rows {
                         ui.horizontal(|ui| {
@@ -658,21 +688,125 @@ fn tooltip(ui: &Ui, p: &Palette, model: &Model, address: &str, pos: Pos2, area: 
                                 |ui| {
                                     ui.set_width(64.0);
                                     ui.add(
-                                        egui::Label::new(
-                                            RichText::new(k).size(12.0).color(p.fg_faint),
-                                        )
-                                        .truncate(),
+                                        egui::Label::new(RichText::new(k).color(p.fg_faint))
+                                            .truncate(),
                                     );
                                 },
                             );
                             ui.add(
-                                egui::Label::new(
-                                    RichText::new(v).font(FontId::monospace(11.0)).color(p.fg),
-                                )
-                                .truncate(),
+                                egui::Label::new(RichText::new(v).monospace().color(p.fg))
+                                    .truncate(),
                             );
                         });
                     }
                 });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bridge::{Backend, Bridge};
+    use crate::i18n::{Locale, t_in};
+    use crate::model::scan::adv;
+    use crate::widgets::test_util::{assert_text_sizes, for_each_text, icon_sizes, test_ctx};
+
+    struct Fixture {
+        ctx: egui::Context,
+        bridge: Bridge,
+        page: RadarPage,
+        scan: ScanPage,
+        model: Model,
+    }
+
+    fn fixture(tag: &str) -> Fixture {
+        let ctx = test_ctx();
+        let dir =
+            std::env::temp_dir().join(format!("app-egui-radar-page-{tag}-{}", std::process::id()));
+        let bridge = Bridge::start(dir, ctx.clone(), Backend::Null).expect("bridge");
+        let mut model = Model::default();
+        let mut a = adv("AA:00:00:00:00:01");
+        a.local_name = Some("Thermometer".to_owned());
+        model.scan.apply_batch(vec![a]);
+        model.ui.selected_address = Some("AA:00:00:00:00:01".to_owned());
+        Fixture {
+            ctx,
+            bridge,
+            page: RadarPage::default(),
+            scan: ScanPage::default(),
+            model,
+        }
+    }
+
+    impl Fixture {
+        fn draw(&mut self, width: f32) -> egui::FullOutput {
+            let mut out = None;
+            for _ in 0..4 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(width, 720.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut o = self.ctx.run_ui(input, |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        self.page
+                            .show(ui, &self.bridge, &mut self.model, &mut self.scan);
+                    });
+                });
+                o.textures_delta.clear();
+                out = Some(o);
+            }
+            out.unwrap()
+        }
+    }
+
+    fn drawn_right(out: &egui::FullOutput, key: &str) -> Option<f32> {
+        let names = [Locale::En, Locale::Ko].map(|l| t_in(l, key).into_owned());
+        let mut right = None;
+        for_each_text(out, &mut |t| {
+            if names.iter().any(|n| n == t.galley.text()) {
+                right = Some(t.galley.rect.translate(t.pos.to_vec2()).right());
+            }
+        });
+        right
+    }
+
+    /// SPC-1, TXT-1, ICN-1: the radar tool bar wraps in the narrowest window (its last group is
+    /// in the window), the page's texts are the crate's sizes and its icons the four.
+    #[test]
+    fn the_radar_page_wraps_its_tool_bar_and_uses_the_crate_sizes() {
+        let mut f = fixture("radar");
+        for width in [760.0, 1100.0] {
+            let out = f.draw(width);
+            let right = drawn_right(&out, "radar.pathLoss").expect("the path loss label");
+            assert!(right <= width, "path loss ends at {right} in {width}");
+            assert_text_sizes(&out, "radar page", &[]);
+            for size in icon_sizes(&out) {
+                assert!(worker_ui::icons::ICON_SIZES.contains(&size), "{size}");
+            }
+        }
+    }
+
+    /// The finder keeps the display sizes of U-28 (and the sizes the owner has not decided yet:
+    /// 20, 24 and 28), every other text is the crate's; its tool bar wraps too.
+    #[test]
+    fn the_finder_uses_the_crate_sizes_besides_its_display_sizes() {
+        let mut f = fixture("finder");
+        f.model.radar.open_finder("AA:00:00:00:00:01");
+        for width in [760.0, 1100.0] {
+            let out = f.draw(width);
+            let right = drawn_right(&out, "radar.finder.volume").expect("the volume label");
+            assert!(right <= width, "volume ends at {right} in {width}");
+            assert_text_sizes(
+                &out,
+                "finder",
+                &[theme::TEXT_DISPLAY, theme::TEXT_DISPLAY_SECONDARY],
+            );
+            for size in icon_sizes(&out) {
+                assert!(worker_ui::icons::ICON_SIZES.contains(&size), "{size}");
+            }
+        }
+    }
 }

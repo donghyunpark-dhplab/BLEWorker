@@ -5,7 +5,9 @@ use ble_core::types::{
     CharProperty, ConnectionInfo, DecodedField, GattCharacteristic, GattDescriptor, GattService,
     LogOp, SubscribeMode,
 };
-use eframe::egui::{self, Align, CornerRadius, Layout, RichText, Stroke, Ui};
+use eframe::egui::{self, Align, CornerRadius, Layout, RichText, Stroke, Ui, vec2};
+use worker_ui::value::unbroken_value;
+use worker_ui::widgets::FactsGrid;
 
 use crate::features::log::detail::decoded_table;
 use crate::i18n::{t, t_with};
@@ -24,14 +26,26 @@ use crate::names::{GattNameKind, short_uuid};
 use crate::theme::Palette;
 use crate::widgets::icons::{self, ButtonKind, Icon};
 
-use super::bits::{self, badge, faint, mono, neutral_badge, section};
+use super::bits::{self, badge, faint, neutral_badge, section};
 use super::{Action, Draft, GattPage, Req, uuid_name};
 
-/// Bytes per HEX dump row when the pane is wide enough, else half.
-const DUMP_WIDE: usize = 16;
-const DUMP_NARROW: usize = 8;
-/// Pane width from which 16-byte rows fit.
-const DUMP_WIDE_MIN_W: f32 = 560.0;
+/// Bytes per dump row, the widest that fits the pane first.
+const DUMP_WIDTHS: [usize; 3] = [16, 8, 4];
+/// The gaps of a dump row before the bytes and before the text (`job.append` leading).
+const DUMP_GAPS: f32 = 24.0;
+/// The frame's inner margin on both sides, and a pixel of slack.
+const DUMP_FRAME: f32 = 2.0 * 6.0 + 1.0;
+
+/// Bytes per dump row: the most of [`DUMP_WIDTHS`] whose row (offset, bytes, text) fits
+/// `room`, for a monospace character `char_w` wide. A wider row would widen the whole pane
+/// (SPC-1: the hint and the link under the dump were cut at 760 px).
+fn dump_width(room: f32, char_w: f32, offset_digits: usize) -> usize {
+    let row = |n: usize| (offset_digits + 3 * n - 1 + n) as f32 * char_w + DUMP_GAPS + DUMP_FRAME;
+    DUMP_WIDTHS
+        .into_iter()
+        .find(|&n| row(n) <= room)
+        .unwrap_or(DUMP_WIDTHS[DUMP_WIDTHS.len() - 1])
+}
 
 pub fn input_error_text(e: &ValueParseError) -> String {
     match e {
@@ -130,7 +144,7 @@ pub(super) fn show(
                                     format_time(e.ts_ms),
                                     e.message
                                 ))
-                                .size(11.0)
+                                .small()
                                 .color(p.err),
                             )
                             .wrap(),
@@ -159,7 +173,7 @@ pub(super) fn show(
                                 e.op.as_str(),
                                 e.message
                             ))
-                            .size(11.0)
+                            .small()
                             .color(p.err),
                         );
                     });
@@ -167,7 +181,7 @@ pub(super) fn show(
 
             section(ui, p, &t("gatt.descriptors"), |ui| {
                 if chr.descriptors.is_empty() {
-                    faint(ui, p, t("gatt.noDescriptors"), 12.0);
+                    faint(ui, p, t("gatt.noDescriptors"));
                 }
                 for d in &chr.descriptors {
                     descriptor_row(ui, p, page, model, address, chr, d, actions);
@@ -178,11 +192,15 @@ pub(super) fn show(
                 .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        faint(ui, p, t("gatt.parserHint"), 11.0);
+                        ui.label(
+                            RichText::new(t("gatt.parserHint"))
+                                .small()
+                                .color(p.fg_faint),
+                        );
                         if ui
                             .add(
                                 egui::Label::new(
-                                    RichText::new(t("gatt.openDefs")).size(11.0).color(p.accent),
+                                    RichText::new(t("gatt.openDefs")).small().color(p.accent),
                                 )
                                 .sense(egui::Sense::click()),
                             )
@@ -205,53 +223,76 @@ fn header(
 ) {
     let name = uuid_name(&chr.uuid, GattNameKind::Characteristic)
         .or_else(|| chr.user_description.clone())
-        .unwrap_or_else(|| t("gatt.unknownCharacteristic").into_owned());
+        .unwrap_or_else(|| super::unnamed(&chr.uuid, GattNameKind::Characteristic));
     let service_name = uuid_name(&service.uuid, GattNameKind::Service)
-        .unwrap_or_else(|| t("gatt.unknownService").into_owned());
+        .unwrap_or_else(|| super::unnamed(&service.uuid, GattNameKind::Service));
     egui::Frame::NONE
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(RichText::new(&name).size(15.0).strong().color(p.fg));
-            if let Some(d) = chr.user_description.as_deref().filter(|d| *d != name) {
-                ui.label(RichText::new(format!("“{d}”")).size(12.0).color(p.fg_muted));
-            }
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.add(
-                    egui::Label::new(RichText::new(&chr.uuid).font(mono(11.0)).color(p.fg_faint))
-                        .selectable(true),
-                );
-                if icons::icon_button(ui, Icon::Copy, &t("gatt.copyUuid"), false).clicked() {
-                    actions.push(Action::Copy(chr.uuid.clone()));
-                }
+            if name.is_empty() {
+                // An unnamed standard UUID (N5): its number is the heading.
                 ui.label(
-                    RichText::new(format!(
-                        "{} {}",
-                        t("gatt.handle"),
-                        format_handle(chr.handle)
-                    ))
-                    .font(mono(11.0))
-                    .color(p.fg_faint),
+                    RichText::new(short_uuid(&chr.uuid))
+                        .heading()
+                        .monospace()
+                        .color(p.fg),
                 );
+            } else {
+                ui.label(RichText::new(&name).heading().strong().color(p.fg));
+            }
+            if let Some(d) = chr.user_description.as_deref().filter(|d| *d != name) {
+                ui.label(RichText::new(format!("“{d}”")).color(p.fg_muted));
+            }
+            ui.add_space(4.0);
+            // FRM-7: read-only values in one grid, so they all start on one line.
+            let names = [
+                t("gatt.uuid"),
+                t("gatt.handle"),
+                t("gatt.service"),
+                t("gatt.properties"),
+            ];
+            let names: Vec<&str> = names.iter().map(|n| n.as_ref()).collect();
+            let name_w = FactsGrid::name_width_for(ui, &names);
+            let value_w = (ui.available_width() - name_w - ui.spacing().item_spacing.x).floor();
+            let grid = FactsGrid::new(name_w, value_w);
+            grid.row(ui, names[0], |ui| {
+                ui.horizontal(|ui| {
+                    let copy_w = ui.spacing().interact_size.x + ui.spacing().item_spacing.x;
+                    let room = (ui.available_width() - copy_w).max(40.0);
+                    ui.allocate_ui(vec2(room, ui.spacing().interact_size.y), |ui| {
+                        unbroken_value(ui, RichText::new(&chr.uuid).monospace().strong());
+                    });
+                    if icons::icon_button(ui, Icon::Copy, &t("gatt.copyUuid"), false).clicked() {
+                        actions.push(Action::Copy(chr.uuid.clone()));
+                    }
+                });
             });
-            ui.label(
-                RichText::new(format!(
-                    "{}: {} · {}",
-                    t("gatt.service"),
-                    service_name,
+            grid.row(ui, names[1], |ui| {
+                unbroken_value(
+                    ui,
+                    RichText::new(format_handle(chr.handle))
+                        .monospace()
+                        .strong(),
+                )
+            });
+            grid.text_row(
+                ui,
+                names[2],
+                &if service_name.is_empty() {
                     short_uuid(&service.uuid)
-                ))
-                .size(11.0)
-                .color(p.fg_faint),
+                } else {
+                    format!("{} · {}", service_name, short_uuid(&service.uuid))
+                },
             );
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                for prop in sorted_properties(&chr.properties) {
-                    neutral_badge(ui, p, &t(&prop_key(prop)));
-                }
+            grid.row(ui, names[3], |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for prop in sorted_properties(&chr.properties) {
+                        neutral_badge(ui, p, &t(&prop_key(prop)));
+                    }
+                });
             });
         });
     let y = ui.cursor().top();
@@ -293,7 +334,12 @@ fn subscribe_control(
             enabled && has(chr, CharProperty::Indicate),
         ),
     ];
-    if let Some(m) = bits::segmented(ui, busy.unwrap_or(mode), &items) {
+    if let Some(m) = bits::segmented(
+        ui,
+        ("gatt_sub_mode", address, chr.handle),
+        busy.unwrap_or(mode),
+        &items,
+    ) {
         actions.push(Action::Run(
             address.to_owned(),
             Req::Subscribe {
@@ -303,7 +349,7 @@ fn subscribe_control(
         ));
     }
     if busy.is_some() {
-        faint(ui, p, t("common.loading"), 12.0);
+        faint(ui, p, t("common.loading"));
     }
 }
 
@@ -315,7 +361,7 @@ fn value_view(
     rt: Option<&CharRuntime>,
 ) {
     let Some((rt, value, ts)) = rt.and_then(|r| Some((r, r.value.as_deref()?, r.ts_ms?))) else {
-        faint(ui, p, t("gatt.noValue"), 12.0);
+        faint(ui, p, t("gatt.noValue"));
         return;
     };
     ui.horizontal_wrapped(|ui| {
@@ -328,31 +374,56 @@ fn value_view(
             };
             badge(ui, op.as_str(), color);
         }
-        let meta = format!(
-            "{}  ·  {}  ·  ",
-            format_time(ts),
+        ui.label(RichText::new(format_time(ts)).monospace().color(p.fg_muted));
+        // TBR-1: the size and the count are one group. A wrapping row cannot know a nested
+        // group's width, so measure it and start a new line when it does not fit: the count is
+        // never alone on a line, and the group never runs past the pane.
+        let bytes = RichText::new(format!(
+            "{}  ·",
             t_with(
                 "gatt.bytes",
-                &[("count", &hex_byte_length(value).to_string())]
-            ),
-        );
-        ui.label(RichText::new(meta).font(mono(11.5)).color(p.fg_muted));
-        ui.label(
-            RichText::new(t_with(
-                "gatt.valueCount",
-                &[("count", &rt.count.to_string())],
-            ))
-            .size(11.5)
-            .color(p.fg_muted),
-        )
-        .on_hover_text(t("gatt.valueCountHint"));
+                &[("count", &hex_byte_length(value).to_string())],
+            )
+        ))
+        .monospace()
+        .color(p.fg_muted);
+        let count = RichText::new(t_with(
+            "gatt.valueCount",
+            &[("count", &rt.count.to_string())],
+        ))
+        .small()
+        .color(p.fg_muted);
+        let width = |text: &RichText| {
+            egui::WidgetText::from(text.clone())
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Body,
+                )
+                .size()
+                .x
+        };
+        // The " · " before the group is drawn only when the group stays on this line, so no
+        // line ends with a separator.
+        let sep = RichText::new("·").monospace().color(p.fg_muted);
+        let group_w = width(&bytes) + 6.0 + width(&count);
+        if width(&sep) + 6.0 + group_w > ui.available_size_before_wrap().x {
+            ui.end_row();
+        } else {
+            ui.label(sep);
+        }
+        ui.label(bytes);
+        ui.label(count).on_hover_text(t("gatt.valueCountHint"));
     });
 
-    let width = if ui.available_width() >= DUMP_WIDE_MIN_W {
-        DUMP_WIDE
-    } else {
-        DUMP_NARROW
+    let char_w = {
+        let font = egui::TextStyle::Monospace.resolve(ui.style());
+        ui.fonts_mut(|f| f.glyph_width(&font, '0'))
     };
+    let digits = hex_byte_length(value).saturating_sub(1);
+    let digits = format!("{digits:x}").len().max(4);
+    let width = dump_width(ui.available_width(), char_w, digits);
     let rows = hex_dump(value, width);
     egui::Frame::NONE
         .fill(p.surface_2)
@@ -363,9 +434,9 @@ fn value_view(
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 2.0;
             if rows.is_empty() {
-                ui.label(RichText::new("—").font(mono(12.0)).color(p.fg_faint));
+                ui.label(RichText::new("–").monospace().color(p.fg_faint));
             }
-            let font = mono(12.0);
+            let font = egui::TextStyle::Monospace.resolve(ui.style());
             for r in &rows {
                 let mut job = egui::text::LayoutJob::default();
                 let fmt = |c| egui::TextFormat::simple(font.clone(), c);
@@ -377,9 +448,9 @@ fn value_view(
             if let Some(text) = printable_text(value).filter(|s| *s != hex_to_ascii(value)) {
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("UTF-8").size(11.0).color(p.fg_faint));
+                    ui.label(RichText::new("UTF-8").small().color(p.fg_faint));
                     ui.add(
-                        egui::Label::new(RichText::new(text).size(12.0).color(p.fg_muted))
+                        egui::Label::new(RichText::new(text).color(p.fg_muted))
                             .wrap()
                             .selectable(true),
                     );
@@ -399,12 +470,8 @@ fn value_view(
         }
         None => {
             ui.add(
-                egui::Label::new(
-                    RichText::new(t("gatt.noParser"))
-                        .size(11.0)
-                        .color(p.fg_faint),
-                )
-                .wrap(),
+                egui::Label::new(RichText::new(t("gatt.noParser")).small().color(p.fg_faint))
+                    .wrap(),
             );
         }
     }
@@ -421,7 +488,7 @@ fn history(ui: &mut Ui, p: &Palette, page: &mut GattPage, rt: Option<&CharRuntim
         t_with("gatt.history", &[("count", &rt.history.len().to_string())])
     );
     if ui
-        .add(egui::Button::new(RichText::new(label).size(12.0).color(p.fg_muted)).frame(false))
+        .add(egui::Button::new(RichText::new(label).color(p.fg_muted)).frame(false))
         .clicked()
     {
         page.history_open = !page.history_open;
@@ -442,13 +509,13 @@ fn history(ui: &mut Ui, p: &Palette, page: &mut GattPage, rt: Option<&CharRuntim
                     ui.spacing_mut().item_spacing.y = 1.0;
                     for h in rt.history.iter().rev() {
                         let mut job = egui::text::LayoutJob::default();
-                        let font = mono(11.0);
+                        let font = egui::TextStyle::Monospace.resolve(ui.style());
                         let fmt = |c| egui::TextFormat::simple(font.clone(), c);
                         let op_color = if h.op == LogOp::Read { p.info } else { p.rx };
                         job.append(&format_time(h.ts_ms), 0.0, fmt(p.fg_faint));
                         job.append(&format!("{:<9}", h.op.as_str()), 8.0, fmt(op_color));
                         let v = format_hex(&h.value, Some(32));
-                        job.append(if v.is_empty() { "—" } else { &v }, 4.0, fmt(p.fg));
+                        job.append(if v.is_empty() { "–" } else { &v }, 4.0, fmt(p.fg));
                         ui.add(egui::Label::new(job).truncate());
                     }
                 });
@@ -492,7 +559,12 @@ fn write_editor(
             .iter()
             .map(|&f| (f, t(&format!("gatt.format.{}", f.id())).into_owned(), true))
             .collect();
-        if let Some(f) = bits::segmented(ui, draft.format, &items) {
+        if let Some(f) = bits::segmented(
+            ui,
+            ("gatt_write_format", address, chr.handle),
+            draft.format,
+            &items,
+        ) {
             if let Ok(v) = &parsed {
                 draft.text = format_value_as(&v.hex, f);
             }
@@ -502,7 +574,7 @@ fn write_editor(
         if has_wr && has_wnr {
             ui.checkbox(
                 &mut draft.with_response,
-                RichText::new(t("gatt.withResponse")).size(12.0),
+                RichText::new(t("gatt.withResponse")),
             );
         } else {
             let key = if with_response {
@@ -510,7 +582,7 @@ fn write_editor(
             } else {
                 "gatt.withoutResponse"
             };
-            faint(ui, p, t(key), 12.0);
+            faint(ui, p, t(key));
         }
         if let Some(v) = &latest {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -533,7 +605,7 @@ fn write_editor(
         };
         let btn_w = 80.0;
         let mut edit = egui::TextEdit::singleline(&mut draft.text)
-            .font(mono(12.5))
+            .font(egui::TextStyle::Monospace)
             .hint_text(t(&format!("gatt.writePlaceholder.{}", draft.format.id())))
             .desired_width((ui.available_width() - btn_w).max(120.0));
         if invalid {
@@ -545,15 +617,15 @@ fn write_editor(
             resp.request_focus();
         }
         let icon = if busy { Icon::LoaderCircle } else { Icon::Send };
-        if icons::button(
+        let send = icons::button(
             ui,
             ButtonKind::Primary,
             Some(icon),
             &label,
             parsed.is_ok() && !busy,
-        )
-        .clicked()
-        {
+        );
+        let reason = parsed.is_err().then(|| t("gatt.blocked_fixValue"));
+        if crate::widgets::why_disabled(send, reason.as_deref()).clicked() {
             submit = true;
         }
     });
@@ -574,7 +646,7 @@ fn write_editor(
     ui.horizontal_wrapped(|ui| {
         match &parsed {
             Err(e) if !draft.text.is_empty() => {
-                ui.label(RichText::new(input_error_text(e)).size(11.0).color(p.err));
+                ui.label(RichText::new(input_error_text(e)).small().color(p.err));
             }
             Ok(v) => {
                 ui.label(
@@ -583,16 +655,15 @@ fn write_editor(
                         t_with("gatt.bytes", &[("count", &v.length.to_string())]),
                         format_hex(&v.hex, Some(24))
                     ))
-                    .font(mono(11.0))
+                    .monospace()
                     .color(p.fg_faint),
                 );
             }
             Err(_) => {
-                faint(
-                    ui,
-                    p,
-                    t(&format!("gatt.formatHint.{}", draft.format.id())),
-                    11.0,
+                ui.label(
+                    RichText::new(t(&format!("gatt.formatHint.{}", draft.format.id())))
+                        .small()
+                        .color(p.fg_faint),
                 );
             }
         }
@@ -602,7 +673,7 @@ fn write_editor(
             let max = usize::from(mtu).saturating_sub(3).to_string();
             ui.label(
                 RichText::new(t_with("gatt.exceedsMtu", &[("max", &max)]))
-                    .size(11.0)
+                    .small()
                     .color(p.warn),
             );
         }
@@ -611,20 +682,16 @@ fn write_editor(
     if let Some(w) = rt.and_then(|r| r.last_write.as_ref()) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(
-                RichText::new(t("gatt.lastWrite"))
-                    .size(11.0)
-                    .color(p.fg_muted),
-            );
+            ui.label(RichText::new(t("gatt.lastWrite")).small().color(p.fg_muted));
             ui.label(
                 RichText::new(format_time(w.ts_ms))
-                    .font(mono(11.0))
+                    .monospace()
                     .color(p.fg_faint),
             );
             let v = format_hex(&w.value, Some(24));
             ui.label(
-                RichText::new(if v.is_empty() { "—".to_owned() } else { v })
-                    .font(mono(11.0))
+                RichText::new(if v.is_empty() { "–".to_owned() } else { v })
+                    .monospace()
                     .color(p.tx),
             );
             match w.ok {
@@ -663,15 +730,17 @@ fn descriptor_row(
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let name = uuid_name(&d.uuid, GattNameKind::Descriptor)
-                .unwrap_or_else(|| t("gatt.unknownDescriptor").into_owned());
-            ui.label(RichText::new(name).size(12.5).color(p.fg));
+                .unwrap_or_else(|| super::unnamed(&d.uuid, GattNameKind::Descriptor));
+            if !name.is_empty() {
+                ui.label(RichText::new(name).color(p.fg));
+            }
             ui.label(
                 RichText::new(format!(
                     "{} · {}",
                     short_uuid(&d.uuid),
                     format_handle(d.handle)
                 ))
-                .font(mono(10.5))
+                .monospace()
                 .color(p.fg_faint),
             )
             .on_hover_text(&d.uuid);
@@ -714,11 +783,11 @@ fn descriptor_row(
             ui.add(
                 egui::Label::new(
                     RichText::new(if hex.is_empty() {
-                        "—".to_owned()
+                        "–".to_owned()
                     } else {
                         hex
                     })
-                    .font(mono(12.0))
+                    .monospace()
                     .color(p.fg),
                 )
                 .selectable(true),
@@ -731,18 +800,17 @@ fn descriptor_row(
                             "gatt.cccdState",
                             &[("notify", &on_off(notify)), ("indicate", &on_off(indicate))],
                         ))
-                        .size(12.0)
                         .color(p.fg_muted),
                     );
                 }
                 Some(DescriptorMeaning::Text(s)) => {
-                    ui.label(RichText::new(format!("“{s}”")).size(12.0).color(p.fg_muted));
+                    ui.label(RichText::new(format!("“{s}”")).color(p.fg_muted));
                 }
                 None => {}
             }
             ui.label(
                 RichText::new(format_time(v.ts_ms))
-                    .font(mono(10.5))
+                    .monospace()
                     .color(p.fg_faint),
             );
         });
@@ -757,7 +825,7 @@ fn descriptor_row(
         let invalid = !text.is_empty() && parsed.is_err();
         ui.horizontal(|ui| {
             let mut edit = egui::TextEdit::singleline(text)
-                .font(mono(12.0))
+                .font(egui::TextStyle::Monospace)
                 .hint_text(t("gatt.writePlaceholder.hex"))
                 .desired_width((ui.available_width() - 80.0).max(100.0));
             if invalid {
@@ -777,21 +845,21 @@ fn descriptor_row(
             } else {
                 Icon::Send
             };
-            if icons::button(
+            let send = icons::button(
                 ui,
                 ButtonKind::Primary,
                 Some(icon),
                 &label,
                 parsed.is_ok() && !writing,
-            )
-            .clicked()
-            {
+            );
+            let reason = parsed.is_err().then(|| t("gatt.blocked_fixValue"));
+            if crate::widgets::why_disabled(send, reason.as_deref()).clicked() {
                 submit = true;
             }
         });
         match &parsed {
             Err(e) if !text.is_empty() => {
-                ui.label(RichText::new(input_error_text(e)).size(11.0).color(p.err));
+                ui.label(RichText::new(input_error_text(e)).small().color(p.err));
             }
             Ok(v) if submit && !writing => actions.push(Action::Run(
                 address.to_owned(),
@@ -812,4 +880,94 @@ fn descriptor_row(
         Stroke::new(1.0, p.line.gamma_multiply(0.5)),
     );
     ui.add_space(2.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// TBR-1, SPC-1: in a narrow pane the value header wraps by groups: nothing runs past the
+    /// pane, the byte size and the value count stay on one line together, and no line ends with
+    /// a separator.
+    #[test]
+    fn the_value_header_wraps_by_groups_in_a_narrow_pane() {
+        let ctx = crate::widgets::test_util::test_ctx();
+        let p = crate::theme::palette(crate::model::ui::ResolvedTheme::Light);
+        let model = Model::default();
+        let chr = GattCharacteristic {
+            uuid: "00002a24-0000-1000-8000-00805f9b34fb".into(),
+            handle: 0x000c,
+            properties: Vec::new(),
+            descriptors: Vec::new(),
+            user_description: None,
+        };
+        let rt = CharRuntime {
+            value: Some("53494D2D35333031".into()),
+            ts_ms: Some(1_765_000_000_000.0),
+            op: Some(LogOp::Read),
+            count: 1,
+            ..CharRuntime::default()
+        };
+        let counts: Vec<String> = crate::i18n::Locale::ALL
+            .iter()
+            .map(|l| {
+                crate::i18n::interpolate(
+                    &crate::i18n::t_in(*l, "gatt.valueCount_one"),
+                    &[("count", "1")],
+                )
+            })
+            .collect();
+        for width in [150.0, 200.0, 240.0, 280.0, 400.0] {
+            let mut pane = egui::Rect::NOTHING;
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let r = ui.allocate_ui(vec2(width, 400.0), |ui| {
+                    ui.set_width(width);
+                    value_view(ui, &p, &model, &chr, Some(&rt));
+                });
+                pane = egui::Rect::from_min_size(r.response.rect.min, vec2(width, 400.0));
+            });
+            out.textures_delta.clear();
+            let mut bytes_top = None;
+            let mut count_top = None;
+            let mut sep_top = None;
+            crate::widgets::test_util::for_each_text(&out, &mut |t| {
+                let r = t.galley.rect.translate(t.pos.to_vec2());
+                let text = t.galley.text();
+                if text == "·" {
+                    sep_top = Some(r.top());
+                }
+                assert!(
+                    !(text.contains(':') && text.ends_with('·')),
+                    "the time ends with a separator: {text:?}"
+                );
+                if text.ends_with("  ·") && !text.contains(':') {
+                    bytes_top = Some(r.top());
+                }
+                if counts.iter().any(|c| c == text) {
+                    count_top = Some(r.top());
+                    assert!(r.right() <= pane.right() + 0.5, "count at {r:?} in {width}");
+                }
+            });
+            let (b, c) = (bytes_top.expect("size"), count_top.expect("count"));
+            assert!((b - c).abs() < 6.0, "size at {b}, count at {c} in {width}");
+            // A separator before the group is on the group's line, never at the end of the last.
+            if let Some(sep) = sep_top {
+                assert!(
+                    (sep - b).abs() < 6.0,
+                    "separator at {sep}, size at {b} in {width}"
+                );
+            }
+        }
+    }
+
+    /// SPC-1: a dump row never needs more room than the pane has (16, 8 or 4 bytes a row); a
+    /// row of 4 is the least, even when that does not fit.
+    #[test]
+    fn dump_rows_fit_the_pane() {
+        let row = |n: usize| (4 + 4 * n - 1) as f32 * 7.5 + 24.0 + 13.0;
+        assert_eq!(dump_width(row(16), 7.5, 4), 16);
+        assert_eq!(dump_width(row(16) - 1.0, 7.5, 4), 8);
+        assert_eq!(dump_width(row(8) - 1.0, 7.5, 4), 4);
+        assert_eq!(dump_width(10.0, 7.5, 4), 4);
+    }
 }

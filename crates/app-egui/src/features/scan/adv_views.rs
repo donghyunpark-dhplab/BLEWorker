@@ -3,7 +3,7 @@
 use ble_core::types::AdvSection;
 use eframe::egui::{self, Align, Layout, RichText, Ui, vec2};
 
-use super::bits::{faint, hex_text, icon_button, mono, mono_label};
+use super::bits::{faint, hex_text, icon_button, mono_label};
 use crate::i18n::{t, t_with};
 use crate::model::defs::uuid_display_name;
 use crate::model::fmt::{format_duration, format_hex_grouped};
@@ -15,6 +15,7 @@ use crate::names::{
 };
 use crate::theme::Palette;
 use crate::widgets::icons::{self, Icon};
+use worker_ui::icons::ICON_SMALL;
 
 const LABEL_W: f32 = 124.0;
 
@@ -39,10 +40,8 @@ fn kv(
                     |ui| {
                         ui.set_width(LABEL_W);
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        let r = ui.add(
-                            egui::Label::new(RichText::new(label).size(12.0).color(p.fg_muted))
-                                .wrap(),
-                        );
+                        let r =
+                            ui.add(egui::Label::new(RichText::new(label).color(p.fg_muted)).wrap());
                         if let Some(h) = label_hover {
                             r.on_hover_text(h);
                         }
@@ -66,21 +65,20 @@ fn kv(
 }
 
 /// UUID, its display name and — as secondary text — the owning company / vendor.
-fn uuid_line(ui: &mut Ui, p: &Palette, uuid: &str, bits: Option<u8>) {
+fn uuid_line(ui: &mut Ui, p: &Palette, uuid: &str) {
     let name = uuid_display_name(uuid, Some(GattNameKind::Service));
     let vendor = uuid_secondary_vendor(uuid, name.as_deref());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let size = if bits == Some(128) { 11.0 } else { 12.0 };
         ui.add(
-            egui::Label::new(RichText::new(short_uuid(uuid)).font(mono(size)).color(p.fg))
+            egui::Label::new(RichText::new(short_uuid(uuid)).monospace().color(p.fg))
                 .selectable(true),
         );
         if let Some(n) = name {
-            ui.label(RichText::new(n).size(12.5).color(p.fg_muted));
+            ui.label(RichText::new(n).color(p.fg_muted));
         }
         if let Some(v) = vendor {
-            ui.label(RichText::new(v).size(11.0).color(p.fg_faint));
+            ui.label(RichText::new(v).small().color(p.fg_faint));
         }
     });
 }
@@ -95,7 +93,7 @@ fn decoded_value(ui: &mut Ui, p: &Palette, d: &DecodedAd, data: &str) {
                     .map(|b| t(b.label_key()).into_owned())
                     .collect::<Vec<_>>()
                     .join(" · ");
-                ui.label(RichText::new(text).size(12.0).color(p.fg_muted));
+                ui.label(RichText::new(text).color(p.fg_muted));
             }
         }
         DecodedAd::Name { complete, name } => {
@@ -108,7 +106,7 @@ fn decoded_value(ui: &mut Ui, p: &Palette, d: &DecodedAd, data: &str) {
                 };
                 ui.label(
                     RichText::new(format!("({})", t(k)))
-                        .size(11.5)
+                        .small()
                         .color(p.fg_faint),
                 );
             });
@@ -121,7 +119,7 @@ fn decoded_value(ui: &mut Ui, p: &Palette, d: &DecodedAd, data: &str) {
                 ui.label(RichText::new(t("common.none")).color(p.fg_faint));
             }
             for u in uuids {
-                uuid_line(ui, p, u, Some(*bits));
+                uuid_line(ui, p, u);
             }
             let mut text = t_with("scan.ad.bits", &[("n", &bits.to_string())]);
             if let DecodedAd::Uuids { complete, .. } = d {
@@ -138,17 +136,18 @@ fn decoded_value(ui: &mut Ui, p: &Palette, d: &DecodedAd, data: &str) {
             mono_label(ui, p, format!("{dbm} dBm"));
         }
         DecodedAd::ServiceData { uuid, data } => {
-            uuid_line(ui, p, uuid, None);
+            uuid_line(ui, p, uuid);
             hex_text(ui, p, data, true);
         }
         DecodedAd::Manufacturer { company_id, data } => {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 mono_label(ui, p, company_id_hex(*company_id));
-                match company_name(*company_id) {
-                    Some(n) => ui.label(RichText::new(n).color(p.fg_muted)),
-                    None => ui.label(RichText::new(t("scan.ad.unknownCompany")).color(p.fg_faint)),
-                };
+                // N5: a Company ID without a name shows only its number (the public build has
+                // no SIG table).
+                if let Some(n) = company_name(*company_id) {
+                    ui.label(RichText::new(n).color(p.fg_muted));
+                }
             });
             hex_text(ui, p, data, true);
         }
@@ -156,20 +155,15 @@ fn decoded_value(ui: &mut Ui, p: &Palette, d: &DecodedAd, data: &str) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 mono_label(ui, p, format!("0x{value:04X}"));
-                let cat = appearance_category_name(*value)
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| t("common.unknown").into_owned());
-                ui.label(RichText::new(cat).color(p.fg_muted));
+                if let Some(cat) = appearance_category_name(*value) {
+                    ui.label(RichText::new(cat).color(p.fg_muted));
+                }
                 let sub = appearance_subcategory_name(*value)
                     .map(str::to_owned)
                     .unwrap_or_else(|| {
                         t_with("scan.ad.subcategory", &[("n", &(value & 0x3f).to_string())])
                     });
-                ui.label(
-                    RichText::new(format!("({sub})"))
-                        .size(11.0)
-                        .color(p.fg_faint),
-                );
+                ui.label(RichText::new(format!("({sub})")).small().color(p.fg_faint));
             });
         }
         DecodedAd::ConnInterval { min_ms, max_ms } => {
@@ -220,7 +214,7 @@ fn decoded_value(ui: &mut Ui, p: &Palette, d: &DecodedAd, data: &str) {
             icons::label(
                 ui,
                 Icon::TriangleAlert,
-                12.0,
+                ICON_SMALL,
                 p.warn,
                 RichText::new(t("scan.ad.malformed")).color(p.warn),
             );
@@ -279,12 +273,7 @@ pub fn beacon_view(ui: &mut Ui, p: &Palette, beacons: &[Beacon]) {
             .inner_margin(egui::Margin::symmetric(10, 3))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new(b.kind().label())
-                        .size(12.0)
-                        .strong()
-                        .color(p.warn),
-                );
+                ui.label(RichText::new(b.kind().label()).strong().color(p.warn));
             });
         let mono_row = |ui: &mut Ui, k: &str, v: String| {
             kv(ui, p, k, None, None, |ui| {
@@ -377,12 +366,12 @@ pub fn beacon_view(ui: &mut Ui, p: &Palette, beacons: &[Beacon]) {
                     mono_row(
                         ui,
                         &t("scan.beacon.advCount"),
-                        adv_count.map_or_else(|| "—".to_owned(), |c| c.to_string()),
+                        adv_count.map_or_else(|| "–".to_owned(), |c| c.to_string()),
                     );
                     mono_row(
                         ui,
                         &t("scan.beacon.uptime"),
-                        uptime_sec.map_or_else(|| "—".to_owned(), |s| format_duration(s * 1000.0)),
+                        uptime_sec.map_or_else(|| "–".to_owned(), |s| format_duration(s * 1000.0)),
                     );
                 }
             }
@@ -415,13 +404,12 @@ pub fn raw_ad_list(
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.set_height(20.0);
-                ui.label(RichText::new(title).size(12.0).strong().color(p.fg_muted));
+                ui.label(RichText::new(title).strong().color(p.fg_muted));
                 ui.label(
                     RichText::new(t_with(
                         "scan.raw.bytes",
-                        &[("n", &(payload.len() / 2).to_string())],
+                        &[("count", &(payload.len() / 2).to_string())],
                     ))
-                    .size(12.0)
                     .color(p.fg_faint),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -452,26 +440,14 @@ pub fn raw_ad_list(
                 .spacing(vec2(10.0, 3.0))
                 .min_col_width(0.0)
                 .show(ui, |ui| {
-                    ui.label(
-                        RichText::new(t("scan.raw.len"))
-                            .size(11.0)
-                            .color(p.fg_faint),
-                    );
-                    ui.label(
-                        RichText::new(t("scan.raw.type"))
-                            .size(11.0)
-                            .color(p.fg_faint),
-                    );
-                    ui.label(
-                        RichText::new(t("scan.raw.data"))
-                            .size(11.0)
-                            .color(p.fg_faint),
-                    );
+                    ui.label(RichText::new(t("scan.raw.len")).small().color(p.fg_faint));
+                    ui.label(RichText::new(t("scan.raw.type")).small().color(p.fg_faint));
+                    ui.label(RichText::new(t("scan.raw.data")).small().color(p.fg_faint));
                     ui.end_row();
                     for s in sections {
                         ui.label(
                             RichText::new((s.data.len() / 2 + 1).to_string())
-                                .font(mono(12.0))
+                                .monospace()
                                 .color(p.fg_muted),
                         );
                         ui.horizontal(|ui| {
@@ -479,25 +455,25 @@ pub fn raw_ad_list(
                             ui.spacing_mut().item_spacing.x = 6.0;
                             ui.label(
                                 RichText::new(ad_type_hex(s.ad_type))
-                                    .font(mono(12.0))
+                                    .monospace()
                                     .color(p.fg),
                             );
-                            let name = ad_type_name(s.ad_type)
-                                .map(str::to_owned)
-                                .unwrap_or_else(|| t("common.unknown").into_owned());
-                            ui.add(
-                                egui::Label::new(RichText::new(name).size(12.0).color(p.fg_muted))
-                                    .truncate(),
-                            );
+                            // N5: an AD type without a name shows only its number.
+                            if let Some(name) = ad_type_name(s.ad_type) {
+                                ui.add(
+                                    egui::Label::new(RichText::new(name).color(p.fg_muted))
+                                        .truncate(),
+                                );
+                            }
                         });
                         ui.add(
                             egui::Label::new(
                                 RichText::new(if s.data.is_empty() {
-                                    "—".to_owned()
+                                    "–".to_owned()
                                 } else {
                                     format_hex_grouped(&s.data, true)
                                 })
-                                .font(mono(12.0))
+                                .monospace()
                                 .color(p.fg),
                             )
                             .wrap()
@@ -508,4 +484,52 @@ pub fn raw_ad_list(
                 });
         });
     copy
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::scan::adv::decode_sections;
+    use crate::model::ui::ResolvedTheme;
+    use crate::widgets::test_util::{for_each_text, test_ctx};
+
+    /// N5: a Company ID, an AD type or an appearance without a name (every one of them in the
+    /// public build, which has no SIG tables) shows its number and no "unknown" word.
+    #[test]
+    fn unnamed_sig_numbers_show_no_unknown_word() {
+        // Company ID 0xFFFE, appearance category 0x3FF and AD type 0x7F are not assigned.
+        let sections = vec![
+            AdvSection {
+                ad_type: 0xFF,
+                data: "FEFF0102".into(),
+            },
+            AdvSection {
+                ad_type: 0x19,
+                data: "C0FF".into(),
+            },
+            AdvSection {
+                ad_type: 0x7F,
+                data: "01".into(),
+            },
+        ];
+        let rows: Vec<_> = decode_sections(&sections)
+            .into_iter()
+            .map(|d| (d, false))
+            .collect();
+        let p = crate::theme::palette(ResolvedTheme::Light);
+        let ctx = test_ctx();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            decoded_advertisement(ui, &p, &rows);
+            raw_ad_list(ui, &p, "raw", &sections);
+        });
+        out.textures_delta.clear();
+        let mut texts = Vec::new();
+        for_each_text(&out, &mut |t| texts.push(t.galley.text().to_owned()));
+        let all = texts.join(" | ");
+        assert!(all.contains("0xFFFE"), "{all}");
+        assert!(all.contains("0x7F"), "{all}");
+        for word in ["알 수 없", "Unknown", "unknown"] {
+            assert!(!all.contains(word), "{word}: {all}");
+        }
+    }
 }

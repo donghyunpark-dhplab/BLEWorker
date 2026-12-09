@@ -416,10 +416,10 @@ impl FinderTracker {
     }
 }
 
-/// "+1.3" / "−0.8" / "±0.0" / "—".
+/// "+1.3" / "−0.8" / "±0.0" / "–".
 pub fn format_rate(slope: Option<f64>) -> String {
     let Some(s) = slope else {
-        return "—".to_owned();
+        return "–".to_owned();
     };
     let v = if s.abs() < 0.05 { 0.0 } else { s };
     let sign = if v > 0.0 {
@@ -840,7 +840,7 @@ mod tests {
 
     #[test]
     fn rate_format() {
-        assert_eq!(format_rate(None), "—");
+        assert_eq!(format_rate(None), "–");
         assert_eq!(format_rate(Some(1.26)), "+1.3");
         assert_eq!(format_rate(Some(-0.84)), "−0.8");
         assert_eq!(format_rate(Some(0.04)), "±0.0");

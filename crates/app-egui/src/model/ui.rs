@@ -143,6 +143,9 @@ pub const LOG_DOCK_DEFAULT_HEIGHT: f32 = 260.0;
 pub const LOG_DOCK_HEADER_HEIGHT: f32 = 30.0;
 /// Minimum height kept for the work area above the dock.
 pub const WORK_AREA_MIN: f32 = 160.0;
+/// The dock starts open only if the screen above it keeps at least this height (decision 4-7):
+/// the scan toolbar, the table head and about 15 rows, and the top of the settings page.
+pub const WORK_AREA_FOR_OPEN_DOCK: f32 = 440.0;
 
 /// Log dock height / collapse, including the splitter drag rules.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -150,23 +153,43 @@ pub struct DockModel {
     /// Expanded height (persisted), ≥ [`LOG_DOCK_MIN_HEIGHT`].
     pub height: f32,
     pub collapsed: bool,
+    /// The user opened or folded the dock (kept in the settings); until then the app decides
+    /// once, by the window height ([`DockModel::settle`]).
+    pub chosen: bool,
     /// Height when the current drag started.
     drag_start: Option<f32>,
 }
 
 impl Default for DockModel {
     fn default() -> Self {
-        DockModel::new(LOG_DOCK_DEFAULT_HEIGHT, false)
+        DockModel::new(LOG_DOCK_DEFAULT_HEIGHT, None)
     }
 }
 
 impl DockModel {
-    pub fn new(height: f32, collapsed: bool) -> DockModel {
+    /// `collapsed`: the user's saved choice, `None` if they never made one.
+    pub fn new(height: f32, collapsed: Option<bool>) -> DockModel {
         DockModel {
             height: clean_height(height),
-            collapsed,
+            collapsed: collapsed.unwrap_or(false),
+            chosen: collapsed.is_some(),
             drag_start: None,
         }
+    }
+
+    /// Without a choice of the user's, opens the dock only if the screen above it keeps
+    /// [`WORK_AREA_FOR_OPEN_DOCK`] of `total` (dock + work area); otherwise folds it. Call every
+    /// frame: it follows the window until the user chooses.
+    pub fn settle(&mut self, total: f32) {
+        if !self.chosen && self.drag_start.is_none() {
+            self.collapsed =
+                total - self.height.min(Self::max_height(total)) < WORK_AREA_FOR_OPEN_DOCK;
+        }
+    }
+
+    /// The choice to keep in the settings: `None` until the user made one.
+    pub fn saved_choice(&self) -> Option<bool> {
+        self.chosen.then_some(self.collapsed)
     }
 
     /// Largest expanded height for an area of `total` px (dock + work area).
@@ -183,8 +206,15 @@ impl DockModel {
         }
     }
 
+    /// Opens the dock as the user's choice (e.g. a click on the log count).
+    pub fn open(&mut self) {
+        self.collapsed = false;
+        self.chosen = true;
+    }
+
     pub fn toggle(&mut self) {
         self.collapsed = !self.collapsed;
+        self.chosen = true;
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -192,6 +222,7 @@ impl DockModel {
     }
 
     pub fn drag_begin(&mut self) {
+        self.chosen = true;
         self.drag_start = Some(if self.collapsed {
             LOG_DOCK_HEADER_HEIGHT
         } else {
@@ -264,7 +295,7 @@ mod tests {
     #[test]
     fn dock_drag_resizes_clamps_and_collapses() {
         let total = 700.0;
-        let mut d = DockModel::new(260.0, false);
+        let mut d = DockModel::new(260.0, Some(false));
         d.drag_begin();
         d.drag_to(-100.0, total); // up 100 px → taller
         assert_eq!(d.height, 360.0);
@@ -292,17 +323,40 @@ mod tests {
 
     #[test]
     fn dock_shown_height_and_toggle() {
-        let mut d = DockModel::new(500.0, false);
+        let mut d = DockModel::new(500.0, Some(false));
         assert_eq!(d.shown_height(1000.0), 500.0);
         assert_eq!(d.shown_height(400.0), 240.0);
         assert_eq!(d.shown_height(100.0), LOG_DOCK_MIN_HEIGHT);
         d.toggle();
         assert_eq!(d.shown_height(1000.0), LOG_DOCK_HEADER_HEIGHT);
-        assert_eq!(DockModel::new(10.4, false).height, LOG_DOCK_MIN_HEIGHT);
         assert_eq!(
-            DockModel::new(f32::NAN, false).height,
+            DockModel::new(10.4, Some(false)).height,
+            LOG_DOCK_MIN_HEIGHT
+        );
+        assert_eq!(
+            DockModel::new(f32::NAN, Some(false)).height,
             LOG_DOCK_DEFAULT_HEIGHT
         );
-        assert_eq!(DockModel::new(300.6, false).height, 301.0);
+        assert_eq!(DockModel::new(300.6, Some(false)).height, 301.0);
+    }
+
+    /// Decision 4-7: without a choice the dock opens only when the screen above keeps
+    /// WORK_AREA_FOR_OPEN_DOCK; a choice is kept and wins over the window height.
+    #[test]
+    fn dock_opens_by_height_until_the_user_chooses() {
+        let mut d = DockModel::new(LOG_DOCK_DEFAULT_HEIGHT, None);
+        // 1100 x 720 window: about 690 for dock + work area.
+        d.settle(690.0);
+        assert!(d.collapsed, "a 720 px window starts with the dock folded");
+        assert_eq!(d.saved_choice(), None);
+        d.settle(LOG_DOCK_DEFAULT_HEIGHT + WORK_AREA_FOR_OPEN_DOCK);
+        assert!(!d.collapsed, "a tall window starts with it open");
+        d.toggle();
+        assert_eq!(d.saved_choice(), Some(true));
+        d.settle(2000.0);
+        assert!(d.collapsed, "the user's choice stays");
+        let mut kept = DockModel::new(LOG_DOCK_DEFAULT_HEIGHT, Some(false));
+        kept.settle(300.0);
+        assert!(!kept.collapsed);
     }
 }

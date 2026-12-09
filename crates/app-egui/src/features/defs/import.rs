@@ -28,21 +28,17 @@ pub fn show(ctx: &egui::Context, p: &Palette, m: &mut ImportModal) -> Option<Imp
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(
                 RichText::new(&m.file_name)
-                    .size(12.0)
                     .family(egui::FontFamily::Monospace)
                     .color(p.fg_muted),
             )
             .on_hover_text(&m.file_name);
-            ui.label(
-                RichText::new(t_with(
-                    "defs.import.summary",
-                    &[
-                        ("names", &m.incoming.uuid_names.len().to_string()),
-                        ("parsers", &m.incoming.parsers.len().to_string()),
-                    ],
-                ))
-                .size(13.0),
-            );
+            ui.label(RichText::new(t_with(
+                "defs.import.summary",
+                &[
+                    ("names", &m.incoming.uuid_names.len().to_string()),
+                    ("parsers", &m.incoming.parsers.len().to_string()),
+                ],
+            )));
             if !m.rejected.is_empty() {
                 egui::Frame::NONE
                     .fill(p.warn.gamma_multiply(0.10))
@@ -55,7 +51,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, m: &mut ImportModal) -> Option<Imp
                                 "defs.import.rejected",
                                 &[("count", &m.rejected.len().to_string())],
                             ))
-                            .size(12.0)
                             .strong()
                             .color(p.warn),
                         );
@@ -78,7 +73,6 @@ pub fn show(ctx: &egui::Context, p: &Palette, m: &mut ImportModal) -> Option<Imp
                                     ui.add(
                                         egui::Label::new(
                                             RichText::new(format!("{head}: {}", why.join("; ")))
-                                                .size(12.0)
                                                 .color(p.fg_muted),
                                         )
                                         .wrap(),
@@ -89,11 +83,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, m: &mut ImportModal) -> Option<Imp
             }
             if !nothing {
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(t("defs.import.mode"))
-                            .size(12.0)
-                            .color(p.fg_muted),
-                    );
+                    ui.label(RichText::new(t("defs.import.mode")).color(p.fg_muted));
                     let items = [
                         (MergeMode::Merge, t("defs.import.modeMerge").into_owned()),
                         (
@@ -104,11 +94,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, m: &mut ImportModal) -> Option<Imp
                     editor::select(ui, "defs_import_mode", &mut m.mode, &items, 260.0, true);
                 });
             }
-            ui.label(
-                RichText::new(t("defs.import.draftNote"))
-                    .size(12.0)
-                    .color(p.fg_faint),
-            );
+            ui.label(RichText::new(t("defs.import.draftNote")).color(p.fg_faint));
             editor::modal_footer(ui, |ui| {
                 if icons::button(
                     ui,

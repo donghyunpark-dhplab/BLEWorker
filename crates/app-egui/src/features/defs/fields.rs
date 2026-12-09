@@ -183,12 +183,7 @@ pub fn dialogs(
     let title = crate::i18n::t_with("defs.parsers.enumTitle", &[("name", &d.name)]);
     let (_, closed) = editor::modal(ctx, "defs_enum_dialog", 460.0, &title, |ui| {
         ui.add(
-            egui::Label::new(
-                RichText::new(t("defs.parsers.enumHint"))
-                    .size(12.0)
-                    .color(p.fg_muted),
-            )
-            .wrap(),
+            egui::Label::new(RichText::new(t("defs.parsers.enumHint")).color(p.fg_muted)).wrap(),
         );
         ui.add_space(4.0);
         let mut remove = None;
@@ -218,7 +213,7 @@ pub fn dialogs(
                 }
             });
             if let Some(e) = err {
-                ui.label(RichText::new(e).size(11.0).color(p.err));
+                ui.label(RichText::new(e).small().color(p.err));
             }
         }
         if let Some(i) = remove {
@@ -299,10 +294,8 @@ fn header(ui: &mut Ui, p: &Palette, widths: &[f32; 13]) {
                     ui.allocate_ui(vec2(*w, 16.0), |ui| {
                         ui.set_min_size(vec2(*w, 16.0));
                         ui.add(
-                            egui::Label::new(
-                                RichText::new(h).size(11.0).strong().color(p.fg_muted),
-                            )
-                            .truncate(),
+                            egui::Label::new(RichText::new(h).small().strong().color(p.fg_muted))
+                                .truncate(),
                         );
                     });
                 }
@@ -521,12 +514,10 @@ fn row(
                     } else {
                         t("defs.parsers.enumEdit").into_owned()
                     };
-                    let kind = if bad("enumMap") {
-                        ButtonKind::Danger
-                    } else {
-                        ButtonKind::Default
-                    };
-                    let resp = icons::button(ui, kind, None, &label, ap.enumeration);
+                    // An invalid map shows a warning icon, not a red button (decision ④-2); the
+                    // tooltip says what is wrong.
+                    let icon = bad("enumMap").then_some(Icon::TriangleAlert);
+                    let resp = icons::button(ui, ButtonKind::Default, icon, &label, ap.enumeration);
                     let resp = match tip("enumMap") {
                         Some(tip) => resp.on_hover_text(tip),
                         None => resp,

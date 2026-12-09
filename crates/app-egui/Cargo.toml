@@ -35,8 +35,11 @@ dirs = { workspace = true }
 egui_plot = { workspace = true }
 # Log dock: local time of entries (same crate ble-core uses for export).
 chrono = { workspace = true }
+# Worker-series UI parts: theme, text sizes, fonts, panels, tabs, dialogs (WorkerUI 0.3.0).
+worker-ui = { git = "https://github.com/donghyunpark-dhplab/WorkerUI", rev = "fa417660a27a0f06ba544e222c14c2c4da064238" }
 
 [dev-dependencies]
+worker-ui = { git = "https://github.com/donghyunpark-dhplab/WorkerUI", rev = "fa417660a27a0f06ba544e222c14c2c4da064238", features = ["test-support"] }
 # Checks the app-icon files against their recorded SHA-256 (src/app_icon.rs). Test-only; sha2 is
 # MIT OR Apache-2.0.
 sha2 = "0.10.9"

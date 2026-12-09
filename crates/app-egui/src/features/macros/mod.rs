@@ -515,7 +515,7 @@ impl MacrosPage {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(t("macros.list"))
-                            .size(11.0)
+                            .small()
                             .strong()
                             .color(p.fg_muted),
                     );
@@ -614,10 +614,7 @@ impl MacrosPage {
                     } else {
                         snapshot.name.clone()
                     };
-                    ui.add(
-                        egui::Label::new(RichText::new(name).size(13.0).strong().color(p.fg))
-                            .truncate(),
-                    );
+                    ui.add(egui::Label::new(RichText::new(name).strong().color(p.fg)).truncate());
                     if dirty {
                         ed::badge(ui, &t("macros.unsaved"), p.warn);
                     }
@@ -629,10 +626,10 @@ impl MacrosPage {
                         );
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let fix = t("macros.fixErrors");
+                        // BTN-2: [Run] is this page's one primary button; [Save] is secondary.
                         let save_btn = icons::button(
                             ui,
-                            ButtonKind::Primary,
+                            ButtonKind::Default,
                             Some(if saving {
                                 Icon::LoaderCircle
                             } else {
@@ -641,16 +638,21 @@ impl MacrosPage {
                             &t("common.save"),
                             dirty && errors == 0 && !saving,
                         );
-                        if errors > 0 {
-                            save_btn.clone().on_hover_text(fix.as_ref());
-                        }
+                        let save_btn = widgets::why_disabled(
+                            save_btn,
+                            widgets::save_blocked(dirty, errors, saving).as_deref(),
+                        );
                         save = save_btn.clicked();
-                        revert = icons::button(
+                        let revert_btn = icons::button(
                             ui,
                             ButtonKind::Default,
                             Some(Icon::RotateCcw),
                             &t("macros.revert"),
                             dirty,
+                        );
+                        revert = widgets::why_disabled(
+                            revert_btn,
+                            widgets::revert_blocked(dirty).as_deref(),
                         )
                         .clicked();
                         // Medium icon button.
@@ -836,15 +838,10 @@ fn list_row(
     let mut right = rect.right() - 10.0;
     // Run state dot.
     if let Some(run) = model.macros.latest_run(&def.id) {
-        use ble_core::types::MacroRunState;
         let color = if run.finished {
-            match run.state {
-                MacroRunState::Done if run.failed_iterations == 0 => p.ok,
-                MacroRunState::Stopped => p.warn,
-                _ => p.err,
-            }
+            run_panel::state_color(p, run.state, run.failed_iterations)
         } else {
-            p.accent
+            worker_ui::theme::STATE_GREEN
         };
         painter.circle_filled(egui::pos2(right - 4.0, rect.top() + 14.0), 4.0, color);
         right -= 14.0;
@@ -862,7 +859,7 @@ fn list_row(
     let g = ed::elided(
         painter,
         &name,
-        egui::FontId::proportional(13.0),
+        egui::TextStyle::Body.resolve(ui.style()),
         p.fg,
         max_w,
     );
@@ -880,7 +877,7 @@ fn list_row(
     let g = ed::elided(
         painter,
         &sub,
-        egui::FontId::proportional(11.0),
+        egui::TextStyle::Small.resolve(ui.style()),
         p.fg_muted,
         rect.width() - 20.0,
     );

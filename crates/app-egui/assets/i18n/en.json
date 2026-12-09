@@ -24,14 +24,18 @@
     "details": "Details",
     "loading": "Loading…",
     "none": "None",
-    "unknown": "Unknown",
     "yes": "Yes",
     "no": "No",
     "on": "On",
     "off": "Off",
     "dismiss": "Dismiss",
     "placeholderTitle": "{area}",
-    "placeholderBody": "This screen is not implemented yet."
+    "placeholderBody": "This screen is not implemented yet.",
+    "blocked_fixErrors": "Fix the errors first",
+    "blocked_noChanges": "Nothing has changed",
+    "blocked_busy": "Saving",
+    "unit_ms": "ms",
+    "unit_dbm": "dBm"
   },
   "nav": {
     "scan": "Scanner",
@@ -56,8 +60,9 @@
     "connections": "Connections",
     "recording": "Recording",
     "logCount": "Log",
-    "mockMode": "Mock mode",
-    "mockModeHint": "Running on simulated data without a backend."
+    "mockMode": "Simulation mode",
+    "mockModeHint": "Running on simulated devices, without real Bluetooth.",
+    "backendSim": "Simulated"
   },
   "scan": {
     "title": "Scanner",
@@ -78,20 +83,21 @@
     "clear": "Clear list",
     "clearHint": "Forget all collected devices and RSSI history.",
     "deviceCount": "{count} devices",
-    "deviceCountFiltered": "{shown} of {total} devices",
+    "deviceCountFiltered": "Devices: {shown} of {total}",
     "unnamed": "(unnamed)",
     "mfg": {
-      "fromCompanyId": "Company ID {id} from the Manufacturer Specific Data",
-      "unknownCompanyId": "Company ID {id} from the Manufacturer Specific Data (not in the built-in Bluetooth SIG list)",
-      "fromServiceUuid": "Inferred: the device advertises service UUID {uuid}, which the Bluetooth SIG assigned to this company. The packet carries no company ID.",
-      "fromServiceData": "Inferred: the device sends service data for UUID {uuid}, which the Bluetooth SIG assigned to this company. The packet carries no company ID.",
+      "fromCompanyId": "Company ID {id} from the manufacturer data",
+      "unknownCompanyId": "Company ID {id} from the manufacturer data (not in the built-in Bluetooth SIG list)",
+      "fromServiceUuid": "Inferred: the device advertises Service UUID {uuid}, which the Bluetooth SIG assigned to this company. The packet carries no Company ID.",
+      "fromServiceData": "Inferred: the device sends Service data for UUID {uuid}, which the Bluetooth SIG assigned to this company. The packet carries no Company ID.",
       "inferredShort": "inferred"
     },
     "status": {
-      "devices": "{count} dev.",
+      "devices": "{count} devices",
       "starting": "Starting…",
       "stopping": "Stopping…",
-      "hint": "Scan state · click to open the Scanner tab."
+      "hint": "Scan state · click to open the Scanner tab.",
+      "devices_one": "{count} device"
     },
     "filter": {
       "search": "Search name, address, manufacturer",
@@ -147,6 +153,8 @@
       "filteredHint": "All {count} collected devices are hidden by the filters."
     },
     "detail": {
+      "panelHide": "Hide the details",
+      "panelShow": "Show the details",
       "title": "Device details",
       "none": "Select a device",
       "noneHint": "Click a device in the list or on the radar to see its advertisement here.",
@@ -166,17 +174,17 @@
       "rssi": "RSSI",
       "rssiSmooth": "RSSI (smoothed)",
       "rssiMax": "Max RSSI",
-      "distance": "Est. distance",
+      "distance": "Estimated distance",
       "distanceHint": "Rough distance estimated from RSSI; indoors the error is large. Adjust the path loss exponent on the Radar tab.",
       "refPower": "Reference RSSI (1 m)",
       "refBeacon": "beacon calibration",
       "refTxPower": "Tx Power − 41",
       "refDefault": "default",
       "txPower": "Tx Power",
-      "interval": "Adv interval",
+      "interval": "Advertising interval",
       "packets": "Packets",
       "inclScanResponses": "({n} Scan Responses)",
-      "advType": "Adv type",
+      "advType": "Advertising type",
       "firstSeen": "First seen",
       "lastSeen": "Last seen",
       "ago": "{age} ago",
@@ -205,7 +213,7 @@
       "manufacturerData": "Manufacturer data",
       "appearance": "Appearance",
       "connInterval": "Conn. interval",
-      "advInterval": "Adv interval",
+      "advInterval": "Advertising interval",
       "uri": "URI",
       "leRole": "LE Role",
       "leAddress": "LE device address",
@@ -218,7 +226,6 @@
       "bits": "{n}-bit",
       "noLimit": "no limit",
       "subcategory": "sub-category {n}",
-      "unknownCompany": "Unknown company",
       "malformed": "Invalid length"
     },
     "flag": {
@@ -252,7 +259,7 @@
       "encrypted": "encrypted",
       "battery": "Battery",
       "temperature": "Temperature",
-      "advCount": "Adv count",
+      "advCount": "Advertisements",
       "uptime": "Uptime",
       "notSupported": "not supported"
     },
@@ -260,17 +267,22 @@
       "len": "Len",
       "type": "Type",
       "data": "Data",
-      "bytes": "{n} bytes",
-      "copyPayload": "Copy HEX payload",
-      "rebuilt": "Rebuilt from the parsed fields, not the bytes as received (no order, no Scan Response distinction)."
+      "bytes": "{count} bytes",
+      "copyPayload": "Copy hex payload",
+      "rebuilt": "Rebuilt from the parsed fields, not the bytes as received (no order, no Scan Response distinction).",
+      "bytes_one": "{count} byte"
     },
     "limits": {
       "title": "Scan limitations on this platform (cannot be worked around in software)",
       "activeOnly": "Always scans actively. There is no Passive scan.",
-      "noRaw": "Raw advertising bytes, Scan Response distinction, advertising type and connectable flag are not available. Shown as a list rebuilt from parsed values and as \"—\".",
+      "noRaw": "Raw advertising bytes, Scan Response distinction, advertising type and connectable flag are not available. Shown as a list rebuilt from parsed values and as \"–\".",
       "rssiRate": "RSSI updates arrive about 1–2 times per second per device, so intervals and packet counts read lower than reality.",
       "unknownHint": "Not available on this platform."
-    }
+    },
+    "deviceCount_one": "{count} device",
+    "staleAge": "Stale · {age}",
+    "start_tip": "Start receiving advertisements from nearby devices.",
+    "stop_tip": "Stop scanning. The list stays."
   },
   "radar": {
     "title": "Radar",
@@ -306,7 +318,7 @@
     "tip": {
       "address": "Address",
       "rssi": "RSSI",
-      "distance": "Est. distance",
+      "distance": "Estimated distance",
       "manufacturer": "Manufacturer",
       "mfgSource": "Source",
       "mfgInferred": "inferred: {uuid}"
@@ -330,7 +342,7 @@
       "unknown": "Measuring",
       "unknownHint": "Not enough recent data to judge a trend yet.",
       "rate": "{rate} dB/s",
-      "distance": "Est. distance",
+      "distance": "Estimated distance",
       "distanceNote": "Rough estimate · large errors indoors",
       "lost": "Signal lost",
       "lostHint": "No advertisement for more than {sec} s. The last values are shown greyed out.",
@@ -355,7 +367,8 @@
       "volumeMedium": "Medium",
       "volumeHigh": "High",
       "soundUnavailable": "Sound is unavailable (the finder stays silent)"
-    }
+    },
+    "shown_one": "{count} device shown"
   },
   "settings": {
     "title": "Settings",
@@ -378,14 +391,13 @@
     "radarDefaults": "Radar defaults",
     "dataFolder": "Data folder",
     "openDataFolder": "Open data folder",
-    "licenses": "License information",
+    "licenses": "Third-party licenses",
     "radarRefPower": "Reference power P_ref (1 m)",
-    "radarPathLoss": "Path-loss exponent n",
-    "radarFadeAfter": "Dim after",
+    "radarPathLoss": "Path loss exponent n",
+    "radarFadeAfter": "Start fading after",
     "radarRemoveAfter": "Remove after",
     "radarRange": "Max range",
     "radarReset": "Reset to defaults",
-    "radarRefPowerHint": "RSSI at 1 m. Used for devices without Tx Power or beacon calibration; shared with the Radar tab.",
     "radarSec": "s",
     "logBufferHint": "Number of log entries the backend keeps in memory. Exports use this buffer.",
     "logBufferOption": "{count} entries",
@@ -399,7 +411,9 @@
     "openDataFolderFailed": "Could not open the data folder",
     "licensesHint": "Open-source components included in this product",
     "licenseComponent": "Components",
-    "licenseName": "License"
+    "licenseName": "License",
+    "radarRefPower_tip": "The RSSI measured 1 m from the device. The distance estimate starts from it. Used for devices without Tx Power or beacon calibration; shared with the Radar tab.",
+    "radarPathLoss_tip": "How fast the signal weakens with distance: about 2 in open space, higher indoors. A larger n gives a shorter estimated distance for the same RSSI."
   },
   "gatt": {
     "title": "Connections",
@@ -419,11 +433,11 @@
     "connectingTitle": "Connecting to {address}…",
     "connectingHint": "Make sure the device is advertising and in range.",
     "mtu": "MTU {mtu}",
-    "mtuUnknown": "MTU —",
+    "mtuUnknown": "MTU –",
     "mtuHint": "ATT MTU (GattSession.MaxPduSize). A single Write Without Response can carry up to MTU-3 bytes.",
     "paired": "Paired",
     "notPaired": "Not paired",
-    "servicesCount": "{services} services · {chars} chars",
+    "servicesCount": "Services {services} · Characteristics {chars}",
     "disconnect": "Disconnect",
     "disconnectFailed": "Could not disconnect",
     "rediscover": "Re-discover",
@@ -431,7 +445,7 @@
     "rediscoverUncachedHint": "Queries the device for the current GATT database.",
     "rediscoverCached": "From the cache (Cached)",
     "rediscoverCachedHint": "Uses the GATT data Windows has stored. Fast, but may be stale.",
-    "discovered": "Found {services} services, {chars} characteristics",
+    "discovered": "Found: services {services}, characteristics {chars}",
     "discoverFailed": "GATT discovery failed",
     "notDiscoveredTitle": "GATT services have not been discovered yet",
     "discoverNow": "Discover services",
@@ -441,7 +455,7 @@
     "pairTitle": "Pair {name}",
     "pinLabel": "PIN (optional)",
     "pinHint": "Leave empty to try Just Works / confirmation. Enter a PIN if the device requires one (shown on the device or fixed).",
-    "pinMockHint": "Some mock devices require a PIN. The mock PIN is 123456.",
+    "pinMockHint": "Some simulated devices require a PIN. The simulated PIN is 123456.",
     "pairedToast": "Paired",
     "pairFailed": "Pairing failed",
     "unpairConfirmTitle": "Remove pairing?",
@@ -451,7 +465,7 @@
     "unpairFailed": "Could not remove pairing",
     "limitsLinux": {
       "title": "Linux (BlueZ) limitations (cannot be worked around in software)",
-      "cccd": "The CCCD (2902) cannot be written directly. Use Subscribe, which sets it for you.",
+      "cccd": "The CCCD (0x2902) cannot be written directly. Use Subscribe, which sets it for you.",
       "indicate": "If a characteristic supports both Notify and Indicate, Indicate cannot be forced: BlueZ always picks Notify.",
       "rediscover": "GATT services cannot be re-read from the device (uncached). Re-discover uses BlueZ's cache.",
       "mtu": "The MTU can only be read, not requested.",
@@ -459,7 +473,7 @@
     },
     "copyAddress": "Copy address",
     "copyUuid": "Copy UUID",
-    "copyHex": "Copy HEX",
+    "copyHex": "Copy hex",
     "unknownService": "Unknown service",
     "unknownCharacteristic": "Unknown characteristic",
     "unknownDescriptor": "Unknown descriptor",
@@ -507,17 +521,17 @@
     "valueCount": "{count} values",
     "valueCountHint": "Values received for this characteristic since connecting (Read, Notify, Indicate)",
     "history": "Value history (last {count})",
-    "noParser": "Not decoded — add a parser for this characteristic UUID in the Definitions tab to see fields.",
+    "noParser": "Not decoded. Add a parser for this characteristic UUID in the Definitions tab to see fields.",
     "parserHint": "UUID names and value parsers are managed in the Definitions tab.",
     "openDefs": "Open Definitions",
     "lastError": "Last error",
     "format": {
-      "hex": "HEX",
+      "hex": "Hex",
       "ascii": "ASCII",
       "dec": "Decimal"
     },
     "formatHint": {
-      "hex": "HEX bytes. Spaces, colons and 0x are allowed",
+      "hex": "Hex bytes. Spaces, colons and 0x are allowed",
       "ascii": "Text (UTF-8). Escapes: \\n \\r \\t \\0 \\\\ \\xHH",
       "dec": "Byte values 0–255 separated by spaces or commas"
     },
@@ -528,12 +542,12 @@
     },
     "inputError": {
       "empty": "Enter a value",
-      "hexChar": "Not a HEX character: '{char}'",
-      "hexOdd": "Odd number of HEX digits",
+      "hexChar": "Not a hex character: '{char}'",
+      "hexOdd": "Odd number of hex digits",
       "decToken": "Not a number: '{token}'",
       "decRange": "Out of range 0–255: {token}",
       "escape": "Unknown escape: {seq}",
-      "tooLong": "{length} bytes — maximum is {max}"
+      "tooLong": "{length} bytes, maximum is {max}"
     },
     "exceedsMtu": "Longer than MTU-3 ({max} bytes). Write Without Response may fail.",
     "loadLatest": "Load the latest value into the editor",
@@ -541,17 +555,25 @@
     "writePending": "Sending",
     "writeOk": "OK",
     "writeFailedShort": "Failed",
-    "writeDescriptor": "Write descriptor (HEX)",
+    "writeDescriptor": "Write descriptor (hex)",
     "descReadFailed": "Descriptor read failed",
     "descWriteFailed": "Descriptor write failed",
-    "cccdState": "Notify {notify} · Indicate {indicate}"
+    "cccdState": "Notify {notify} · Indicate {indicate}",
+    "uuid": "UUID",
+    "properties": "Properties",
+    "bytes_one": "{count} byte",
+    "valueCount_one": "{count} value",
+    "tabClose_tip": "Close (disconnects)",
+    "blocked_enterAddress": "Enter a device address (e.g. AA:BB:CC:DD:EE:FF)",
+    "blocked_notConnected": "Not connected",
+    "blocked_fixValue": "Fix the value first"
   },
   "peripheral": {
     "title": "Peripheral",
     "tabServer": "GATT server",
     "tabBeacon": "Beacon",
     "tabGatt": "GATT",
-    "tabResponders": "Responders",
+    "tabResponders": "Auto responses",
     "tabLive": "Live",
     "profiles": "Profiles",
     "new": "New profile",
@@ -562,10 +584,10 @@
     "emptyHint": "Create a profile to make this PC act as a virtual GATT server (Peripheral).",
     "selectHint": "Select a profile",
     "selectHintBody": "Pick one from the list or create a new one.",
-    "profileSummary": "{services} service(s) · {chars} characteristic(s)",
+    "profileSummary": "Services {services} · Characteristics {chars}",
     "name": "Profile name",
     "unsaved": "Unsaved",
-    "errorCount": "{count} error(s)",
+    "errorCount": "{count} errors",
     "duplicate": "Duplicate profile",
     "revert": "Revert",
     "revertTitle": "Revert changes?",
@@ -582,7 +604,7 @@
     "alreadyRunning": "The server \"{name}\" is already running",
     "unsupportedShort": "This adapter does not support the peripheral role",
     "runningBadge": "Advertising: {name}",
-    "beaconBadge": "Beacon on air",
+    "beaconBadge": "Beacon advertising",
     "editWhileRunning": "Edits do not affect the running server. Stop it and start again to apply them.",
     "otherRunning": "Another profile (\"{name}\") is running. Stop it before starting this one.",
     "noAdapter": "No Bluetooth adapter found",
@@ -604,8 +626,8 @@
     },
     "limitsLinux": {
       "title": "Linux (BlueZ) limitations (cannot be worked around in software)",
-      "advertising": "The advertised name, advertising interval and Tx Power are applied only with BlueZ 5.77 or later. Older versions advertise with the system defaults.",
-      "beaconAddress": "A non-connectable beacon is sent from a random address (NRPA), not the adapter address.",
+      "advertising": "The advertised name is the profile name. The advertising interval (100–150 ms) is set only with BlueZ 5.77 or later; older versions advertise at the system default. Tx Power is not advertised.",
+      "beaconAddress": "A non-connectable beacon advertises from a random address (NRPA), not the adapter address.",
       "agent": "Incoming pairing requests are handled by the system (desktop) Bluetooth agent, which asks the user. BLEWorker only answers pairings it starts itself."
     },
     "gatt": {
@@ -620,7 +642,7 @@
       "randomUuid": "Generate a random 128-bit UUID",
       "characteristic": "Characteristic",
       "properties": "Properties",
-      "initialValue": "Initial value (HEX)",
+      "initialValue": "Initial value (hex)",
       "emptyValue": "empty",
       "description": "User description",
       "descriptionHint": "Characteristic User Description (2901)",
@@ -630,7 +652,7 @@
     "responders": {
       "intro": "When a Write arrives on a characteristic and the pattern matches, a Notify/Indicate is sent on another characteristic. All rules are evaluated top to bottom.",
       "rule": "Rule",
-      "empty": "No responder rules",
+      "empty": "No auto responses",
       "emptyHint": "Example: when the UART RX characteristic is written, echo the value back on TX.",
       "choose": "(choose)",
       "missing": "not in profile",
@@ -641,10 +663,10 @@
       "matchHint": "Empty = every Write. \"??\" = any byte, trailing \"*\" = anything after",
       "notifyVia": "Respond on",
       "response": "Response",
-      "delay": "Delay (ms)",
+      "delay": "Delay",
       "add": "Add rule",
       "tester": "Pattern tester",
-      "testValue": "Test value (HEX)",
+      "testValue": "Test value (hex)",
       "testMatch": "Match",
       "testNoMatch": "No match"
     },
@@ -667,38 +689,39 @@
       "noNotify": "This characteristic has no Notify/Indicate property",
       "invalidValue": "Invalid value",
       "valueSet": "Value set (served on the next Read)",
-      "notifySent": "Sent to {count} subscribed client(s)",
+      "notifySent": "Sent to {count} subscribed clients",
       "notifyNoClients": "The value was updated but no client is subscribed, so nothing was sent",
       "setFailed": "Could not set the value",
       "notifyFailed": "Could not send the Notify",
       "requests": "Recent client requests",
-      "noRequests": "No Read/Write request received yet"
+      "noRequests": "No Read/Write request received yet",
+      "notifySent_one": "Sent to {count} subscribed client"
     },
     "beacon": {
-      "intro": "Broadcasts a non-connectable advertisement carrying Manufacturer Data. It works independently of the GATT server.",
+      "intro": "Sends a non-connectable advertisement carrying manufacturer data. It works independently of the GATT server.",
       "title": "Beacon advertisement",
-      "running": "On air",
+      "running": "Advertising",
       "stopped": "Stopped",
-      "companyId": "Company ID (HEX)",
-      "companyHint": "Bluetooth SIG company ID, e.g. 004C",
-      "data": "Manufacturer data (HEX)",
+      "companyId": "Company ID (hex)",
+      "companyHint": "Bluetooth SIG Company ID, e.g. 004C",
+      "data": "Manufacturer data (hex)",
       "start": "Start beacon",
       "stop": "Stop beacon",
       "restart": "Apply changes",
-      "restartHint": "The fields differ from the beacon on air. \"Apply changes\" restarts it with the new content.",
+      "restartHint": "The fields differ from the advertising beacon. \"Apply changes\" restarts it with the new content.",
       "startFailed": "Could not start the beacon",
       "stopFailed": "Could not stop the beacon",
       "ibeacon": "iBeacon payload helper",
-      "ibeaconHint": "Builds iBeacon manufacturer data from UUID, Major, Minor and measured power and fills the fields above (company ID 004C).",
+      "ibeaconHint": "Builds iBeacon manufacturer data from UUID, Major, Minor and measured power and fills the fields above (Company ID 004C).",
       "ibUuidInvalid": "A full 128-bit UUID is required",
-      "measuredPower": "Measured power (dBm)",
+      "measuredPower": "Measured power",
       "measuredPowerHint": "RSSI at 1 m, usually −59",
       "apply": "Apply to fields"
     },
     "valueError": {
       "empty": "Enter a value",
-      "hexChar": "Invalid HEX character: {char}",
-      "hexOdd": "HEX has an odd number of digits",
+      "hexChar": "Invalid hex character: {char}",
+      "hexOdd": "Hex has an odd number of digits",
       "decToken": "Not a decimal number: {token}",
       "decRange": "Out of range 0-255: {token}",
       "escape": "Unknown escape: {seq}",
@@ -714,33 +737,34 @@
       "serviceEmpty": "This service has no characteristics",
       "charUuidDuplicate": "Another characteristic has the same UUID (characteristics are identified by UUID, so only the first one is used)",
       "charNoProperties": "Select at least one property",
-      "hexInvalid": "HEX contains an invalid character",
-      "hexOdd": "HEX has an odd number of digits",
+      "hexInvalid": "Hex contains an invalid character",
+      "hexOdd": "Hex has an odd number of digits",
       "writeCharMissing": "Not a characteristic of this profile",
       "writeCharNotWritable": "This characteristic has no Write property, so it will never receive a Write",
       "notifyCharMissing": "Not a characteristic of this profile",
       "notifyCharNotNotifiable": "This characteristic has no Notify/Indicate property, so sending will fail",
       "fixedValueEmpty": "Responds with an empty value",
-      "delayInvalid": "Delay must be an integer of 0 or more (ms)",
+      "delayInvalid": "Delay must be a whole number of ms, 0 or more",
       "delayLong": "The delay is longer than 10 minutes",
-      "companyInvalid": "Company ID must be 1-4 HEX digits",
+      "companyInvalid": "Company ID must be 1-4 hex digits",
       "dataTooLong": "Data is longer than 255 bytes",
       "dataLong": "Data is {bytes} bytes. A legacy advertisement holds about {limit} bytes; more may fail to advertise",
       "pattern": {
         "starNotAtEnd": "\"*\" is only allowed once, at the end",
-        "oddDigits": "Odd number of HEX digits",
+        "oddDigits": "Odd number of hex digits",
         "unpairedWildcard": "A wildcard must be written \"??\"",
-        "badCharacter": "Only HEX, \"??\" and a trailing \"*\" are allowed"
+        "badCharacter": "Only hex digits, \"??\" and a trailing \"*\" are allowed"
       }
-    }
+    },
+    "errorCount_one": "{count} error"
   },
   "log": {
     "title": "Packet log",
     "collapse": "Collapse log",
     "expand": "Expand log",
     "countTitle": "{shown} shown · {total} in the view buffer · {received} received since start",
-    "receivedTitle": "{received} received since start — click to expand the log",
-    "search": "Search (message, HEX, decoded)",
+    "receivedTitle": "{received} received since start. Click to expand the log",
+    "search": "Search (message, hex, decoded)",
     "allAddresses": "All addresses",
     "filter": "Filter",
     "filterTitle": "Filter by role, direction and operation",
@@ -748,11 +772,11 @@
     "filterDir": "Direction",
     "filterOp": "Operation",
     "filterHint": "A group with nothing selected shows everything.",
-    "resetFilter": "Reset filter",
+    "resetFilter": "Reset filters",
     "autoScroll": "Auto-scroll (pauses when you scroll up)",
     "jumpToLatest": "Jump to latest",
-    "savePathTitle": "Save to file",
-    "savePathHint": "The system file dialog is not available. Enter the full path of the file to save.",
+    "savePathTitle": "Export to file",
+    "savePathHint": "The system file dialog is not available. Enter the full path of the file to export to.",
     "note": "Add note",
     "noteTitle": "Add a note to the log",
     "notePlaceholder": "e.g. retry after flashing firmware 1.4.2",
@@ -760,7 +784,7 @@
     "noteFailed": "Could not add the note",
     "record": "Start live recording (JSONL file)",
     "recordShort": "Record",
-    "recordingTo": "Recording to {path} — click to stop",
+    "recordingTo": "Recording to {path}. Click to stop",
     "recordStarted": "Recording started",
     "recordStopped": "Recording stopped",
     "recordFailed": "Could not change the recording state",
@@ -769,15 +793,14 @@
       "jsonl": "JSON Lines (.jsonl)",
       "txt": "Text (.txt)"
     },
-    "exportHint": "Saves the whole backend buffer matching the current filter.",
+    "exportHint": "Exports the whole backend buffer matching the current filter.",
     "exported": "Exported {count} entries",
     "exportFailed": "Export failed",
-    "mockFileHint": "In browser (mock) mode the file is saved as a download.",
     "clear": "Clear log",
     "clearFailed": "Could not clear the log",
     "copyFailed": "Could not copy",
     "empty": "The log is empty",
-    "emptyHint": "Every transfer — connect, Read, Write, Notify and more — is recorded here in order.",
+    "emptyHint": "Every transfer (connect, Read, Write, Notify and more) is recorded here in order.",
     "emptyFiltered": "No entries match the filter",
     "col": {
       "time": "Time",
@@ -786,7 +809,7 @@
       "op": "Op",
       "address": "Address",
       "char": "Characteristic",
-      "hex": "HEX",
+      "hex": "Hex",
       "message": "Message / decoded",
       "duration": "Took"
     },
@@ -802,8 +825,8 @@
       "error": "ERR"
     },
     "dirName": {
-      "tx": "sent",
-      "rx": "received",
+      "tx": "Sent",
+      "rx": "Received",
       "info": "info",
       "error": "error"
     },
@@ -827,11 +850,14 @@
       "field": "Field",
       "fieldValue": "Value",
       "raw": "Raw",
-      "copyHex": "Copy HEX",
-      "copyDump": "Copy HEX dump",
+      "copyHex": "Copy hex",
+      "copyDump": "Copy hex dump",
       "copyText": "Copy as text line",
-      "copyJson": "Copy as JSON"
-    }
+      "copyJson": "Copy as JSON",
+      "length_one": "{count} byte"
+    },
+    "exported_one": "Exported {count} entry",
+    "clearBody": "All log entries will be cleared. This cannot be undone. A live recording file is kept."
   },
   "macros": {
     "title": "Macros",
@@ -844,9 +870,9 @@
     "emptyHint": "Use \"New macro\" to build a Write → wait → verify sequence you can run repeatedly.",
     "selectHint": "Select a macro",
     "selectHintBody": "Pick one from the list or create a new one.",
-    "stepCount": "{count} step(s)",
+    "stepCount": "{count} steps",
     "unsaved": "Unsaved",
-    "errorCount": "{count} error(s)",
+    "errorCount": "{count} errors",
     "revert": "Revert",
     "revertTitle": "Revert changes?",
     "revertBody": "All unsaved edits will be lost.",
@@ -858,7 +884,7 @@
     "deleteFailed": "Could not delete the macro",
     "loadFailed": "Could not load the macros",
     "notLoaded": "Macros are not loaded yet",
-    "exported": "Exported {count} macro(s) to {path}",
+    "exported": "Exported {count} macros to {path}",
     "exportFailed": "Could not export the macros",
     "discardTitle": "Unsaved changes",
     "discardBody": "The current macro has unsaved changes. Discard them and continue?",
@@ -871,7 +897,7 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "duplicateStep": "Duplicate step",
-    "failures": "{count} failure(s)",
+    "failures": "{count} failures",
     "step": {
       "connect": "Connect",
       "disconnect": "Disconnect",
@@ -923,7 +949,7 @@
       "stepOk": "Running",
       "stepFail": "Running",
       "iterationDone": "Running",
-      "done": "Done",
+      "done": "Finished",
       "failed": "Aborted (failed)",
       "stopped": "Stopped"
     },
@@ -947,18 +973,22 @@
       "pathTitle": "File to import",
       "pathHint": "The system file dialog is not available. Enter the full path of the macros file to import.",
       "failed": "Could not import the macros",
-      "summary": "{count} macro(s) can be imported",
+      "summary": "{count} macros can be imported",
       "apply": "Import {count}",
-      "collisions": "{count} macro(s) share an ID with an existing macro. By default they are added as copies with new IDs.",
+      "collisions": "{count} macros share an ID with an existing macro. By default they are added as copies with new IDs.",
       "overwrite": "Overwrite existing macros with the same ID",
-      "rejected": "{count} macro(s) skipped",
-      "done": "Imported {count} macro(s)",
+      "rejected": "{count} macros skipped",
+      "done": "Imported {count} macros",
       "draftConflict": "This would overwrite the macro you are editing. Save or revert it first.",
       "fatal": {
         "notJson": "Not a valid JSON file",
         "unsupportedVersion": "Unsupported file version (schemaVersion {version})",
         "wrongShape": "Not a macros file"
-      }
+      },
+      "summary_one": "{count} macro can be imported",
+      "collisions_one": "{count} macro shares an ID with an existing macro. By default it is added as a copy with a new ID.",
+      "rejected_one": "{count} macro skipped",
+      "done_one": "Imported {count} macro"
     },
     "issue": {
       "nameEmpty": "Enter a name",
@@ -966,8 +996,8 @@
       "noSteps": "There is nothing to run",
       "uuidEmpty": "Enter a UUID",
       "uuidInvalid": "Invalid UUID (4-digit 16-bit or full 128-bit)",
-      "hexInvalid": "HEX contains an invalid character",
-      "hexOdd": "HEX has an odd number of digits",
+      "hexInvalid": "Hex contains an invalid character",
+      "hexOdd": "Hex has an odd number of digits",
       "valueEmpty": "Writes an empty value",
       "timeoutInvalid": "Timeout must be an integer from 1 to 3,600,000 ms",
       "delayInvalid": "Delay must be an integer from 0 to 3,600,000 ms",
@@ -978,18 +1008,22 @@
       "fieldType": "Wrong value type",
       "pattern": {
         "starNotAtEnd": "\"*\" is only allowed once, at the end",
-        "oddDigits": "Odd number of HEX digits",
+        "oddDigits": "Odd number of hex digits",
         "unpairedWildcard": "A wildcard must be written \"??\"",
-        "badCharacter": "Only HEX, \"??\" and a trailing \"*\" are allowed"
+        "badCharacter": "Only hex digits, \"??\" and a trailing \"*\" are allowed"
       }
-    }
+    },
+    "stepCount_one": "{count} step",
+    "errorCount_one": "{count} error",
+    "exported_one": "Exported {count} macro to {path}",
+    "failures_one": "{count} failure"
   },
   "defs": {
     "title": "Definitions",
     "tabNames": "UUID names",
     "tabParsers": "Parsers",
     "unsaved": "Unsaved",
-    "errorCount": "{count} error(s)",
+    "errorCount": "{count} errors",
     "revert": "Revert",
     "revertTitle": "Revert changes?",
     "revertBody": "All unsaved edits will be lost.",
@@ -1073,10 +1107,10 @@
     },
     "preview": {
       "title": "Preview",
-      "sample": "Sample HEX",
-      "placeholder": "Enter a sample HEX value (e.g. 01 2A 09 …)",
-      "invalidHex": "Invalid HEX",
-      "empty": "Enter a sample HEX value to see the decoded fields instantly.",
+      "sample": "Sample hex",
+      "placeholder": "Enter a sample hex value (e.g. 01 2A 09 …)",
+      "invalidHex": "Invalid hex",
+      "empty": "Enter a sample hex value to see the decoded fields instantly.",
       "noFields": "The parser has no fields to show.",
       "value": "Value",
       "raw": "Raw"
@@ -1087,8 +1121,8 @@
       "pathHint": "The system file dialog is not available. Enter the full path of the definitions file to import.",
       "failed": "Could not import the definitions",
       "applied": "Imported into the draft. Save to keep it.",
-      "summary": "{names} UUID name(s) and {parsers} parser(s) can be imported.",
-      "rejected": "{count} item(s) skipped",
+      "summary": "Can be imported: UUID names {names}, parsers {parsers}.",
+      "rejected": "{count} items skipped",
       "itemName": "UUID name #{n}",
       "itemParser": "Parser #{n}",
       "mode": "Apply as",
@@ -1100,7 +1134,8 @@
         "notJson": "Not a valid JSON file",
         "unsupportedVersion": "Unsupported file version (schemaVersion {version})",
         "wrongShape": "Not a definitions file (no uuidNames / parsers)"
-      }
+      },
+      "rejected_one": "{count} item skipped"
     },
     "issue": {
       "uuidEmpty": "Enter a UUID",
@@ -1127,7 +1162,8 @@
       "fieldType": "Wrong value type",
       "unknownFieldType": "Unknown field type",
       "unknownKind": "Unknown kind (service / characteristic / descriptor)"
-    }
+    },
+    "errorCount_one": "{count} error"
   },
   "errors": {
     "notImplemented": "Not implemented yet",
@@ -1146,7 +1182,30 @@
     "protocolError": "ATT error {code}",
     "crashTitle": "Something went wrong while rendering this view",
     "crashHint": "If this keeps happening, contact support and attach the diagnostic log.",
-    "crashRetry": "Try again",
+    "crashRetry": "Retry",
     "crashReload": "Reload"
+  },
+  "about": {
+    "title": "About BLEWorker",
+    "open": "Show details",
+    "version": "Version {version}",
+    "description": "A tool for developing and debugging Bluetooth Low Energy devices on Windows and Linux.",
+    "license": "License",
+    "copyright": "Copyright",
+    "dataFolder": "Data folder",
+    "icons": "Icons",
+    "thirdParty": "Third-party notices",
+    "openFile": "Open",
+    "thirdPartyMissing": "THIRD-PARTY-NOTICES.txt was not found next to the program.",
+    "project": "Project page"
+  },
+  "time": {
+    "sec": "{n} s",
+    "ageS": "{n}s",
+    "ageM": "{n}m",
+    "ageH": "{n}h",
+    "ageD": "{n}d",
+    "minSec": "{m}m {s}s",
+    "hourMin": "{h}h {m}m"
   }
 }

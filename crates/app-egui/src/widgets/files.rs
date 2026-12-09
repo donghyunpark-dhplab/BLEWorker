@@ -208,7 +208,7 @@ pub fn path_prompt(
     let p = crate::theme::current(ctx);
     let (out, closed) = editor::modal(ctx, id_salt, 520.0, title, |ui| {
         let mut out = None;
-        ui.add(egui::Label::new(egui::RichText::new(hint).size(12.0).color(p.fg_muted)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(hint).color(p.fg_muted)).wrap());
         ui.add_space(6.0);
         let edit = editor::text_field(ui, &mut prompt.text, FieldStyle::default().mono());
         if prompt.focus {

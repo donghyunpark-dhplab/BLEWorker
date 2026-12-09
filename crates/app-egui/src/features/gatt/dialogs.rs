@@ -11,8 +11,6 @@ use crate::theme::Palette;
 use crate::widgets::editor;
 use crate::widgets::icons::{self, ButtonKind, Icon};
 
-use super::bits::mono;
-
 /// Longest PIN accepted by the field (16 characters).
 const PIN_MAX: usize = 16;
 
@@ -56,14 +54,10 @@ pub fn pair(
                 result = DialogResult::Cancel;
             }
             ui.add_space(8.0);
-            ui.label(
-                RichText::new(t("gatt.pinLabel"))
-                    .size(12.0)
-                    .color(p.fg_muted),
-            );
+            ui.label(RichText::new(t("gatt.pinLabel")).color(p.fg_muted));
             let edit = ui.add(
                 egui::TextEdit::singleline(&mut d.pin)
-                    .font(mono(13.0))
+                    .font(egui::TextStyle::Monospace)
                     .char_limit(PIN_MAX)
                     .hint_text("000000")
                     .desired_width(f32::INFINITY),
@@ -76,23 +70,9 @@ pub fn pair(
                 result = DialogResult::Submit;
             }
             ui.add_space(6.0);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(t("gatt.pinHint"))
-                        .size(12.0)
-                        .color(p.fg_faint),
-                )
-                .wrap(),
-            );
+            ui.add(egui::Label::new(RichText::new(t("gatt.pinHint")).color(p.fg_faint)).wrap());
             if sim {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(t("gatt.pinMockHint"))
-                            .size(12.0)
-                            .color(p.warn),
-                    )
-                    .wrap(),
-                );
+                ui.add(egui::Label::new(RichText::new(t("gatt.pinMockHint")).color(p.warn)).wrap());
             }
             ui.add_space(10.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -141,15 +121,13 @@ pub fn confirm_unpair(
             ui.add_space(6.0);
             ui.add(
                 egui::Label::new(
-                    RichText::new(t_with(body_key, &[("name", name)]))
-                        .size(12.0)
-                        .color(p.fg_muted),
+                    RichText::new(t_with(body_key, &[("name", name)])).color(p.fg_muted),
                 )
                 .wrap(),
             );
             ui.add_space(10.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if icons::button(ui, ButtonKind::Danger, None, &t("gatt.unpair"), true).clicked() {
+                if icons::button(ui, ButtonKind::Default, None, &t("gatt.unpair"), true).clicked() {
                     result = DialogResult::Submit;
                 }
                 if icons::button(ui, ButtonKind::Default, None, &t("common.cancel"), true).clicked()

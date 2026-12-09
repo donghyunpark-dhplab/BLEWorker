@@ -284,7 +284,7 @@ fn uart_stream_stress() {
     crate::fonts::install(&ui_ctx);
     crate::theme::apply(&ui_ctx, crate::model::ui::ThemePreference::Dark);
     let p = crate::theme::palette(crate::model::ui::ResolvedTheme::Dark);
-    let mut dock_model = DockModel::new(320.0, false);
+    let mut dock_model = DockModel::new(320.0, Some(false));
     let last_vertices = std::cell::Cell::new(0usize);
     let mut frame = |model: &mut Model, dock: &mut LogDock, entries: Vec<LogEntry>| -> Duration {
         let input = egui::RawInput {
@@ -389,7 +389,7 @@ fn row_click_pauses_following_and_rows_stay_in_place() {
     crate::fonts::install(&ui_ctx);
     crate::theme::apply(&ui_ctx, ThemePreference::Dark);
     let p = crate::theme::palette(ResolvedTheme::Dark);
-    let mut dock_model = DockModel::new(320.0, false);
+    let mut dock_model = DockModel::new(320.0, Some(false));
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 360.0));
     let mut frame = |model: &mut Model, dock: &mut LogDock, events: Vec<egui::Event>| {
         let input = egui::RawInput {
@@ -458,4 +458,49 @@ fn row_click_pauses_following_and_rows_stay_in_place() {
 
     bridge.shutdown(Duration::from_secs(2));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// SPC-1 (B1 W 12c): in the narrowest window the dock header keeps its filter button on screen
+/// (Export and Record become icon buttons, the search field shrinks).
+#[test]
+fn the_dock_header_keeps_the_filter_button_at_760() {
+    use crate::i18n::{Locale, t_in};
+    use crate::widgets::test_util::for_each_text;
+    let dir = temp_dir("narrow");
+    let ctx = egui::Context::default();
+    let bridge = Bridge::start(dir.join("data"), ctx, Backend::Null).expect("bridge");
+    let mut model = Model::default();
+    let mut dock = LogDock::new(&bridge, &mut model);
+    let ui_ctx = egui::Context::default();
+    crate::fonts::install(&ui_ctx);
+    crate::theme::apply(&ui_ctx, crate::model::ui::ThemePreference::Light);
+    let p = crate::theme::palette(crate::model::ui::ResolvedTheme::Light);
+    let mut dock_model = crate::model::ui::DockModel::new(320.0, Some(false));
+    // The window is 760 wide; the rail takes about 70 of it.
+    let width = 690.0;
+    let names = [Locale::En, Locale::Ko].map(|l| t_in(l, "log.filter").into_owned());
+    let mut right = None;
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 360.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ui_ctx.run_ui(input, |ui| {
+            dock.show(ui, &p, &bridge, &mut model, &mut dock_model);
+        });
+        for_each_text(&out, &mut |t| {
+            if names.iter().any(|n| t.galley.text().ends_with(n.as_str())) {
+                right = Some(t.galley.rect.translate(t.pos.to_vec2()).right());
+            }
+        });
+        out.textures_delta.clear();
+    }
+    let right = right.expect("the filter button is drawn");
+    assert!(
+        right <= width,
+        "the filter button ends at {right} in {width}"
+    );
 }

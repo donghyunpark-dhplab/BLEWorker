@@ -69,10 +69,10 @@ pub fn estimate_distance(rssi: f64, ref_power: f64, n: f64) -> f64 {
     10f64.powf((ref_power - rssi) / (10.0 * clamp_path_loss(n)))
 }
 
-/// "0.42 m", "3.1 m", "27 m"; "—" when not finite.
+/// "0.42 m", "3.1 m", "27 m"; "–" when not finite.
 pub fn format_distance(m: f64) -> String {
     if !m.is_finite() {
-        "—".to_owned()
+        "–".to_owned()
     } else if m < 1.0 {
         format!("{m:.2} m")
     } else if m < 10.0 {
@@ -144,6 +144,6 @@ mod tests {
         assert_eq!(format_distance(0.423), "0.42 m");
         assert_eq!(format_distance(3.12), "3.1 m");
         assert_eq!(format_distance(27.4), "27 m");
-        assert_eq!(format_distance(f64::INFINITY), "—");
+        assert_eq!(format_distance(f64::INFINITY), "–");
     }
 }

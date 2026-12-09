@@ -8,7 +8,7 @@
 //! ```ignore
 //! t("scan.start")                               // current locale
 //! t_with("status.logCount", &[("count", "3")])  // `{name}` placeholders (see `interpolate`)
-//! describe_error(&err)                          // translated `code` (+ ATT code) — `message` is the detail
+//! error_title(&err)                             // translated `code` (+ ATT code); `message` is the detail
 //! ```
 //!
 //! Lookup order: current locale → English → the key itself (+ one warning per missing key).
@@ -291,9 +291,24 @@ pub fn t_in(locale: Locale, key: &str) -> Cow<'static, str> {
     }
 }
 
-/// [`t`] with `{name}` placeholders filled from `params`.
+/// [`t`] with `{name}` placeholders filled from `params`. When `params` has `count` and it is 1,
+/// the `{key}_one` text is used if the dictionary has one (English "1 device", not "1 devices").
 pub fn t_with(key: &str, params: &[(&str, &str)]) -> String {
-    interpolate(&t(key), params)
+    interpolate(&t(&plural_key(key, params)), params)
+}
+
+/// `{key}_one` when `params` has `count` = "1" and that key exists, else `key`.
+fn plural_key(key: &str, params: &[(&str, &str)]) -> String {
+    let one = params
+        .iter()
+        .any(|(name, value)| *name == "count" && value.trim() == "1");
+    if one {
+        let key_one = format!("{key}_one");
+        if CATALOG.lookup(locale(), &key_one).is_some() {
+            return key_one;
+        }
+    }
+    key.to_owned()
 }
 
 /// User-facing name of an error: translated `code` plus the ATT error when present, e.g.
@@ -306,16 +321,6 @@ pub fn error_title(err: &CoreError) -> String {
             " ({})",
             t_with("errors.protocolError", &[("code", &code)])
         ));
-    }
-    text
-}
-
-/// [`error_title`] + `": " + message`.
-pub fn describe_error(err: &CoreError) -> String {
-    let mut text = error_title(err);
-    if !err.message.is_empty() {
-        text.push_str(": ");
-        text.push_str(&err.message);
     }
     text
 }
@@ -431,10 +436,7 @@ mod tests {
         assert_eq!(t_with("scan.deviceCount", &[("count", "3")]), "3 devices");
         let e = CoreError::gatt("write failed", Some(0x0E));
         assert_eq!(error_title(&e), "GATT error (ATT error 0x0E)");
-        assert_eq!(
-            describe_error(&e),
-            "GATT error (ATT error 0x0E): write failed"
-        );
+        assert_eq!(t_with("scan.deviceCount", &[("count", "1")]), "1 device");
         set_locale(Locale::Ko);
         assert_eq!(locale(), Locale::Ko);
         assert_eq!(t("nav.scan"), "스캐너");
@@ -551,5 +553,103 @@ mod tests {
             parse_dictionary(r#"{"a": {"b": "x"}}"#).expect("valid")["a.b"],
             "x"
         );
+    }
+    /// WRD-1, WRD-5: the dictionary keeps to GLOSSARY 5 (the words it says not to use, the em
+    /// dash). Hangul is written as escapes (no Hangul literals in code).
+    #[test]
+    fn dictionary_follows_the_glossary() {
+        let c = catalog();
+        // (word, glossary entry): Korean.
+        let ko_banned = [
+            ("송신", "G-5"),
+            ("수신", "G-5"),
+            ("전송", "G-6"),
+            ("완료", "G-22"),
+            ("재개", "G-26"),
+            ("다크", "G-31"),
+            ("라이트", "G-31"),
+            ("접속", "G-3"),
+            ("연결 해제", "G-4"),
+            ("연결 중", "G-21"),
+            ("제한 시간", "G-15"),
+            ("서비스", "G-51"),
+            ("특성", "G-51"),
+            ("주변기기", "G-51"),
+            ("HEX", "G-37"),
+            ("송출", "G-127"),
+            ("Mock", "G-58"),
+            ("Company ID", "G-124: 회사 ID"),
+            ("광고 주기", "G-126"),
+            ("CCCD(2902)", "G-118"),
+        ];
+        let en_banned = [
+            ("HEX", "G-37"),
+            ("Try again", "G-65"),
+            (" dev.", "G-45"),
+            ("(s)", "plural: use a _one key"),
+            ("Done", "G-22"),
+            (" (ms)", "FRM-3: unit after the field"),
+            (" (dBm)", "FRM-3: unit after the field"),
+            ("Responders", "G-128"),
+            ("on air", "G-127"),
+            ("On air", "G-127"),
+            ("Mock", "G-58"),
+            ("mock", "G-58"),
+            ("Path-loss", "G-123"),
+            ("Est. ", "G-121: only in narrow places"),
+            ("Adv ", "G-126: only in narrow places"),
+            ("CCCD (2902)", "G-118"),
+            ("company ID", "G-124"),
+        ];
+        let mut bad = Vec::new();
+        for (key, text) in &c.ko {
+            for (word, rule) in ko_banned {
+                if text.contains(word) {
+                    bad.push(format!("ko {key}: {rule}"));
+                }
+            }
+        }
+        for (key, text) in &c.en {
+            for (word, rule) in en_banned {
+                if text.contains(word) {
+                    bad.push(format!("en {key}: {rule} {text:?}"));
+                }
+            }
+        }
+        // GM-54: Korean times take the Korean unit, not "s", after a number or a placeholder.
+        for (key, text) in &c.ko {
+            let b = text.as_bytes();
+            for i in 1..b.len().saturating_sub(1) {
+                let unit = b[i] == b' ' && b[i + 1] == b's';
+                let after = b.get(i + 2).is_none_or(|c| !c.is_ascii_alphabetic());
+                if unit && after && (b[i - 1].is_ascii_digit() || b[i - 1] == b'}') {
+                    bad.push(format!("ko {key}: GM-54 {text:?}"));
+                }
+            }
+        }
+        for (lang, dict) in [("ko", &c.ko), ("en", &c.en)] {
+            for (key, text) in dict {
+                if text.contains('—') {
+                    bad.push(format!("{lang} {key}: em dash (G-35)"));
+                }
+            }
+        }
+        bad.sort();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn a_count_of_one_takes_the_one_key() {
+        // Locale-free (other tests change the locale): both dictionaries have every _one key.
+        let one = [("count", "1")];
+        assert_eq!(plural_key("macros.stepCount", &one), "macros.stepCount_one");
+        assert_eq!(
+            plural_key("macros.stepCount", &[("count", "2")]),
+            "macros.stepCount"
+        );
+        assert_eq!(plural_key("gatt.mtu", &one), "gatt.mtu");
+        let c = catalog();
+        assert_eq!(c.en["macros.stepCount_one"], "{count} step");
+        assert_eq!(c.en["macros.stepCount"], "{count} steps");
     }
 }

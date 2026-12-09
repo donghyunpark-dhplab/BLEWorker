@@ -274,7 +274,6 @@ impl LiveState {
                             t("peripheral.live.subscribers"),
                             clients.len()
                         ))
-                        .size(12.0)
                         .color(p.fg_muted),
                     );
                 });
@@ -325,11 +324,10 @@ impl LiveState {
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(&title).size(13.0).strong().color(p.fg));
+                                ui.label(RichText::new(&title).strong().color(p.fg));
                                 ui.label(
                                     RichText::new(canon.as_deref().unwrap_or(&uuid))
                                         .monospace()
-                                        .size(11.0)
                                         .color(p.fg_muted),
                                 );
                                 for prop in &c.properties {
@@ -343,7 +341,7 @@ impl LiveState {
                                                 "peripheral.live.subscribersOf",
                                                 &[("count", &subs.to_string())],
                                             ))
-                                            .size(11.0)
+                                            .small()
                                             .color(p.fg_muted),
                                         );
                                         ed::status_dot(
@@ -405,7 +403,7 @@ impl LiveState {
                                         Some(Err(e)) => {
                                             ui.label(
                                                 RichText::new(describe_value_error(e))
-                                                    .size(11.0)
+                                                    .small()
                                                     .color(p.err),
                                             );
                                         }
@@ -490,32 +488,22 @@ fn current_value(ui: &mut Ui, p: &Palette, hex: Option<&str>) {
         ui.spacing_mut().item_spacing.x = 14.0;
         ui.label(
             RichText::new(t("peripheral.live.current"))
-                .size(11.0)
+                .small()
                 .color(p.fg_muted),
         );
         match hex {
             None => {
-                ui.label(RichText::new("—").color(p.fg_faint));
+                ui.label(RichText::new("–").color(p.fg_faint));
             }
             Some("") => {
                 ed::faint(ui, &t("peripheral.live.empty"));
             }
             Some(h) => {
                 ui.add(
-                    egui::Label::new(
-                        RichText::new(format_hex(h, None))
-                            .monospace()
-                            .size(13.0)
-                            .color(p.fg),
-                    )
-                    .wrap(),
+                    egui::Label::new(RichText::new(format_hex(h, None)).monospace().color(p.fg))
+                        .wrap(),
                 );
-                ui.label(
-                    RichText::new(hex_to_ascii(h))
-                        .monospace()
-                        .size(12.0)
-                        .color(p.fg_muted),
-                );
+                ui.label(RichText::new(hex_to_ascii(h)).monospace().color(p.fg_muted));
                 ed::faint(ui, &format!("{} B", h.len() / 2));
             }
         }
@@ -543,7 +531,7 @@ fn boxed(ui: &mut Ui, p: &Palette, title: &str, content: impl FnOnce(&mut Ui)) {
                 .inner_margin(egui::Margin::symmetric(10, 4))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(title).size(11.0).strong().color(p.fg_muted));
+                    ui.label(RichText::new(title).small().strong().color(p.fg_muted));
                 });
             egui::Frame::NONE
                 .inner_margin(egui::Margin::symmetric(10, 6))
@@ -569,13 +557,11 @@ fn clients_box(
         for (address, chars) in clients {
             ui.horizontal(|ui| {
                 ed::status_dot(ui, p.ok);
-                ui.label(RichText::new(address).monospace().size(12.0).color(p.fg));
+                ui.label(RichText::new(address).monospace().color(p.fg));
                 let labels: Vec<String> = chars.iter().map(|u| label_of(profile, u)).collect();
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!("→ {}", labels.join(", ")))
-                            .size(12.0)
-                            .color(p.fg_muted),
+                        RichText::new(format!("→ {}", labels.join(", "))).color(p.fg_muted),
                     )
                     .truncate(),
                 );
@@ -601,21 +587,19 @@ fn requests_box(
                 ui.label(
                     RichText::new(format_time(r.ts_ms))
                         .monospace()
-                        .size(11.0)
                         .color(p.fg_faint),
                 );
                 // Both are requests the server received (rx); the text tells them apart.
                 let op = if r.write { "Write" } else { "Read" };
                 let color = if r.ok { p.rx } else { p.err };
-                ui.label(RichText::new(op).size(12.0).strong().color(color));
+                ui.label(RichText::new(op).strong().color(color));
                 ui.label(
-                    RichText::new(r.address.as_deref().unwrap_or("—"))
+                    RichText::new(r.address.as_deref().unwrap_or("–"))
                         .monospace()
-                        .size(11.0)
                         .color(p.fg_muted),
                 );
                 if let Some(u) = &r.char_uuid {
-                    ui.label(RichText::new(label_of(profile, u)).size(12.0).color(p.fg));
+                    ui.label(RichText::new(label_of(profile, u)).color(p.fg));
                 }
                 let value = r.value.as_deref().unwrap_or("");
                 let mut text = if value.is_empty() {
@@ -628,8 +612,7 @@ fn requests_box(
                     text.push_str(&format!("  ({m})"));
                 }
                 ui.add(
-                    egui::Label::new(RichText::new(text).monospace().size(11.0).color(p.fg_muted))
-                        .truncate(),
+                    egui::Label::new(RichText::new(text).monospace().color(p.fg_muted)).truncate(),
                 );
             });
         }

@@ -18,9 +18,7 @@ use std::path::PathBuf;
 use ble_core::CoreError;
 use ble_core::types::LogFilter;
 use ble_core::types::{LogDir, LogEntry, LogExportFormat, LogRole};
-use eframe::egui::{
-    self, Align, FontId, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
-};
+use eframe::egui::{self, Align, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
 use crate::bridge::{Bridge, Pending, poll_slot};
 use crate::i18n::{fmt_count, t, t_with};
@@ -34,6 +32,7 @@ use crate::theme::Palette;
 use crate::toast;
 use crate::widgets::editor;
 use crate::widgets::icons::{self, ButtonKind, Icon};
+use worker_ui::icons::ICON_SMALL;
 
 const EXPORT_FORMATS: [LogExportFormat; 3] = [
     LogExportFormat::Csv,
@@ -108,9 +107,19 @@ struct NoteDialog {
     focus: bool,
 }
 
+/// Below this header width the dock header packs tighter (icon buttons, shorter search).
+const NARROW_HEAD: f32 = 900.0;
+/// The width of the search field, and its least.
+const SEARCH_W: f32 = 192.0;
+const SEARCH_MIN: f32 = 80.0;
+/// What follows the search field: the address filter (150), the filter button and the gaps.
+const FILTERS_W: f32 = 290.0;
+
 pub struct LogDock {
     initial: Option<Pending<InitialLoad>>,
     clear: Option<Pending<()>>,
+    /// "Clear log" asked; the confirmation is open (WIN-3, N10).
+    confirm_clear: bool,
     note: Option<Pending<()>>,
     /// `log_set_recording` in flight: `Some(path)` = starting, `None` = stopping.
     record: Option<(Option<String>, Pending<()>)>,
@@ -154,6 +163,7 @@ impl LogDock {
         LogDock {
             initial: Some(initial),
             clear: None,
+            confirm_clear: false,
             note: None,
             record: None,
             export: None,
@@ -527,10 +537,32 @@ impl LogDock {
         if bg.double_clicked() {
             dock.toggle();
         }
+        if self.confirm_clear {
+            match editor::confirm_dialog(
+                ui.ctx(),
+                "log_clear",
+                &t("log.clear"),
+                &t("log.clearBody"),
+                &t("common.clear"),
+                true,
+            ) {
+                Some(editor::Confirmed::Yes) => {
+                    self.confirm_clear = false;
+                    if self.clear.is_none() {
+                        self.clear = Some(bridge.call(|c| async move { c.log_clear().await }));
+                    }
+                }
+                Some(editor::Confirmed::No) => self.confirm_clear = false,
+                None => {}
+            }
+        }
         let now = ui.input(|i| i.time);
         let collapsed = dock.collapsed;
 
         // Right group first (right-to-left), then the left group gets what remains.
+        // SPC-1: in a narrow window (760 px) Export and Record become icon buttons and the search
+        // field takes what room is left, so the filter button stays on screen.
+        let narrow = head.width() < NARROW_HEAD;
         let right = ui
             .scope_builder(
                 UiBuilder::new()
@@ -549,10 +581,10 @@ impl LogDock {
                     if icons::icon_button(ui, Icon::Trash2, &t("log.clear"), false).clicked()
                         && self.clear.is_none()
                     {
-                        self.clear = Some(bridge.call(|c| async move { c.log_clear().await }));
+                        self.confirm_clear = true;
                     }
-                    self.export_menu(ui, p, model);
-                    self.record_button(ui, bridge, model);
+                    self.export_menu(ui, p, model, narrow);
+                    self.record_button(ui, bridge, model, narrow);
                     if icons::icon_button(ui, Icon::StickyNote, &t("log.note"), false).clicked() {
                         self.note_dialog.open = true;
                         self.note_dialog.focus = true;
@@ -584,22 +616,19 @@ impl LogDock {
             |ui| {
                 ui.set_clip_rect(left_rect.intersect(ui.clip_rect()));
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(ICON_SMALL, ICON_SMALL), Sense::hover());
                 icons::paint(ui.painter(), r, Icon::ScrollText, p.fg_muted);
-                ui.label(
-                    RichText::new(t("log.title"))
-                        .size(12.0)
-                        .strong()
-                        .color(p.fg_muted),
-                );
+                ui.label(RichText::new(t("log.title")).strong().color(p.fg_muted));
                 self.count(ui, p, model);
                 if !collapsed {
                     ui.add_space(8.0);
+                    // Room for the address filter and the filter button after the field.
+                    let search_w = (ui.available_width() - FILTERS_W).clamp(SEARCH_MIN, SEARCH_W);
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut self.search_draft)
                             .hint_text(t("log.search"))
-                            .desired_width(192.0)
-                            .font(FontId::proportional(12.0)),
+                            .desired_width(search_w)
+                            .font(egui::TextStyle::Body),
                     );
                     if resp.changed() {
                         self.search_edited = Some(now);
@@ -631,41 +660,46 @@ impl LogDock {
                 ("received", &fmt_count(model.log.received)),
             ],
         );
-        ui.label(
-            RichText::new(text)
-                .font(FontId::monospace(11.0))
-                .color(p.fg_faint),
-        )
-        .on_hover_text(title);
+        ui.label(RichText::new(text).monospace().color(p.fg_faint))
+            .on_hover_text(title);
     }
 
-    fn record_button(&mut self, ui: &mut Ui, bridge: &Bridge, model: &Model) {
+    fn record_button(&mut self, ui: &mut Ui, bridge: &Bridge, model: &Model, narrow: bool) {
         let busy = self.busy_recording();
-        let resp = match &model.log.recording_path {
-            Some(path) => icons::button(
-                ui,
-                ButtonKind::Danger,
-                Some(if busy {
-                    Icon::LoaderCircle
-                } else {
-                    Icon::Square
-                }),
-                base_name(path),
-                !busy,
-            )
-            .on_hover_text(t_with("log.recordingTo", &[("path", path)])),
-            None => icons::button(
-                ui,
-                ButtonKind::Default,
-                Some(if busy {
-                    Icon::LoaderCircle
-                } else {
-                    Icon::Circle
-                }),
-                &t("log.recordShort"),
-                !busy,
-            )
-            .on_hover_text(t("log.record")),
+        let resp = if narrow {
+            let (icon, tip) = match &model.log.recording_path {
+                Some(path) => (Icon::Square, t_with("log.recordingTo", &[("path", path)])),
+                None => (Icon::Circle, t("log.record").into_owned()),
+            };
+            let icon = if busy { Icon::LoaderCircle } else { icon };
+            icons::icon_button(ui, icon, &tip, model.log.recording_path.is_some())
+        } else {
+            match &model.log.recording_path {
+                Some(path) => icons::button(
+                    ui,
+                    ButtonKind::Default,
+                    Some(if busy {
+                        Icon::LoaderCircle
+                    } else {
+                        Icon::Square
+                    }),
+                    base_name(path),
+                    !busy,
+                )
+                .on_hover_text(t_with("log.recordingTo", &[("path", path)])),
+                None => icons::button(
+                    ui,
+                    ButtonKind::Default,
+                    Some(if busy {
+                        Icon::LoaderCircle
+                    } else {
+                        Icon::Circle
+                    }),
+                    &t("log.recordShort"),
+                    !busy,
+                )
+                .on_hover_text(t("log.record")),
+            }
         };
         if resp.clicked() && !busy {
             if model.log.recording_path.is_some() {
@@ -676,19 +710,28 @@ impl LogDock {
         }
     }
 
-    fn export_menu(&mut self, ui: &mut Ui, p: &Palette, model: &Model) {
+    fn export_menu(&mut self, ui: &mut Ui, p: &Palette, model: &Model, narrow: bool) {
         let busy = self.busy_export();
-        let resp = icons::button(
-            ui,
-            ButtonKind::Default,
-            Some(if busy {
+        let resp = if narrow {
+            let icon = if busy {
                 Icon::LoaderCircle
             } else {
                 Icon::Download
-            }),
-            &t("common.export"),
-            !busy,
-        );
+            };
+            icons::icon_button(ui, icon, &t("common.export"), false)
+        } else {
+            icons::button(
+                ui,
+                ButtonKind::Default,
+                Some(if busy {
+                    Icon::LoaderCircle
+                } else {
+                    Icon::Download
+                }),
+                &t("common.export"),
+                !busy,
+            )
+        };
         egui::Popup::menu(&resp)
             .align(egui::RectAlign::TOP_END)
             .show(|ui| {
@@ -700,11 +743,7 @@ impl LogDock {
                     }
                 }
                 ui.separator();
-                ui.label(
-                    RichText::new(t("log.exportHint"))
-                        .size(11.0)
-                        .color(p.fg_faint),
-                );
+                ui.label(RichText::new(t("log.exportHint")).small().color(p.fg_faint));
             });
     }
 
@@ -738,11 +777,7 @@ impl LogDock {
                 {
                     submit = true;
                 }
-                ui.label(
-                    RichText::new(t("log.noteHint"))
-                        .size(11.0)
-                        .color(p.fg_faint),
-                );
+                ui.label(RichText::new(t("log.noteHint")).small().color(p.fg_faint));
                 ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let can = !busy && !self.note_dialog.text.trim().is_empty();
@@ -786,17 +821,12 @@ impl LogDock {
                 }
                 ui.add_space(4.0);
                 ui.add(
-                    egui::Label::new(
-                        RichText::new(t("log.savePathHint"))
-                            .size(12.0)
-                            .color(p.fg_muted),
-                    )
-                    .wrap(),
+                    egui::Label::new(RichText::new(t("log.savePathHint")).color(p.fg_muted)).wrap(),
                 );
                 ui.add_space(6.0);
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut prompt.text)
-                        .font(egui::FontId::monospace(12.0))
+                        .font(egui::TextStyle::Monospace)
                         .desired_width(f32::INFINITY),
                 );
                 if prompt.focus {
@@ -842,9 +872,7 @@ fn address_filter(ui: &mut Ui, model: &mut Model) {
     let mut picked: Option<Option<String>> = None;
     egui::ComboBox::from_id_salt("log_address_filter")
         .width(150.0)
-        .selected_text(
-            RichText::new(current.as_deref().unwrap_or(&all)).font(FontId::monospace(11.5)),
-        )
+        .selected_text(RichText::new(current.as_deref().unwrap_or(&all)).monospace())
         .show_ui(ui, |ui| {
             if ui
                 .selectable_label(current.is_none(), all.as_ref())
@@ -855,7 +883,7 @@ fn address_filter(ui: &mut Ui, model: &mut Model) {
             let mut listed = false;
             for a in model.log.addresses() {
                 listed |= current.as_deref() == Some(a);
-                let label = RichText::new(a).font(FontId::monospace(11.5));
+                let label = RichText::new(a).monospace();
                 if ui
                     .selectable_label(current.as_deref() == Some(a), label)
                     .clicked()
@@ -864,7 +892,7 @@ fn address_filter(ui: &mut Ui, model: &mut Model) {
                 }
             }
             if let (Some(c), false) = (&current, listed) {
-                let _ = ui.selectable_label(true, RichText::new(c).font(FontId::monospace(11.5)));
+                let _ = ui.selectable_label(true, RichText::new(c).monospace());
             }
         })
         .response

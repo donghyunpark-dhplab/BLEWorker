@@ -203,7 +203,6 @@ impl DefsPage {
             |ui| {
                 ui.label(
                     egui::RichText::new(t("defs.title"))
-                        .size(12.0)
                         .strong()
                         .color(p.fg_muted),
                 );
@@ -231,18 +230,21 @@ impl DefsPage {
                     &t("common.save"),
                     dirty && errors == 0 && self.save.is_none(),
                 );
-                if errors > 0 {
-                    btn.clone().on_hover_text(t("defs.fixErrors"));
-                }
+                let btn = widgets::why_disabled(
+                    btn,
+                    widgets::save_blocked(dirty, errors, self.save.is_some()).as_deref(),
+                );
                 save = btn.clicked();
-                revert = icons::button(
+                let revert_btn = icons::button(
                     ui,
                     ButtonKind::Default,
                     Some(Icon::RotateCcw),
                     &t("defs.revert"),
                     dirty,
-                )
-                .clicked();
+                );
+                revert =
+                    widgets::why_disabled(revert_btn, widgets::revert_blocked(dirty).as_deref())
+                        .clicked();
                 export = icons::button(
                     ui,
                     ButtonKind::Default,
@@ -329,7 +331,7 @@ impl DefsPage {
                 Some(d.parsers.len().to_string()),
             ),
         ];
-        if let Some(tab) = ed::tab_bar(ui, self.tab, &items) {
+        if let Some(tab) = ed::tab_bar(ui, "defs_view", self.tab, &items) {
             self.tab = tab;
         }
         match self.tab {

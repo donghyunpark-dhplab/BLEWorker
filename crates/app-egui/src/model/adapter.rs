@@ -80,20 +80,21 @@ impl AdapterModel {
     }
 
     /// Whether adverts carry raw PDU data (AD bytes, adv type, connectable, scan response). When
-    /// `false` the UI shows "—" for adv type / connectable and a platform notice.
+    /// `false` the UI shows "–" for adv type / connectable and a platform notice.
     pub fn raw_advertising_supported(&self) -> bool {
         self.info
             .as_ref()
             .is_none_or(|i| i.raw_advertising_supported)
     }
 
-    /// `"BlueZ 5.85"`, `"WinRT"`, `"Simulated"`; `None` before the first info or for `none`.
+    /// `"BlueZ 5.85"`, `"WinRT"`, `"Simulated"` (`status.backendSim`); `None` before the first info or for `none`.
     pub fn backend_label(&self) -> Option<String> {
         let info = self.info.as_ref()?;
         let name = match info.backend {
             BackendKind::Winrt => "WinRT",
             BackendKind::Bluez => "BlueZ",
-            BackendKind::Sim => "Simulated",
+            // G-58: in Korean, the Korean word for "simulation".
+            BackendKind::Sim => return Some(crate::i18n::t("status.backendSim").into_owned()),
             BackendKind::None => return None,
         };
         Some(match info.backend_version.as_deref() {
@@ -180,7 +181,14 @@ mod tests {
             raw_advertising_supported: true,
             ..ready()
         });
-        assert_eq!(m.backend_label().as_deref(), Some("Simulated"));
+        // Locale-free (other tests change the locale): either dictionary's word.
+        let sim = m.backend_label().expect("a label");
+        assert!(
+            crate::i18n::Locale::ALL
+                .iter()
+                .any(|l| sim == crate::i18n::t_in(*l, "status.backendSim")),
+            "{sim}"
+        );
         assert!(m.passive_scan_supported() && m.raw_advertising_supported());
         m.set_info(AdapterInfo::unavailable());
         assert_eq!(m.backend_label(), None);

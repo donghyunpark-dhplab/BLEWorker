@@ -4,13 +4,14 @@
 use ble_core::types::{AddressType, AdvType};
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Response, RichText, Stroke,
-    Ui, pos2, vec2,
+    TextStyle, Ui, pos2, vec2,
 };
 
 use crate::i18n::{t, t_with};
 use crate::model::fmt::format_hex_grouped;
 use crate::model::scan::device::{DeviceKind, ManufacturerSource, ScanDevice};
 use crate::theme::Palette;
+use crate::widgets::BADGE_HEIGHT;
 use crate::widgets::icons::{self, Icon};
 
 /// Radar/scanner classification incl. the UI-only classes (`DisplayClass`; `Pinned` = pinned on
@@ -103,17 +104,13 @@ pub fn rssi_color(p: &Palette, rssi: f64) -> Color32 {
     }
 }
 
-/// "152 ms" / "1.28 s" / "—".
+/// "152 ms" / "1280 ms" / "–": always milliseconds, so one column has one unit.
 pub fn format_interval(ms: Option<f64>) -> String {
     match ms {
         Some(v) if v.is_finite() => {
-            if v < 1000.0 {
-                format!("{} ms", v.round())
-            } else {
-                format!("{:.2} s", v / 1000.0)
-            }
+            format!("{} ms", v.round())
         }
-        _ => "—".to_owned(),
+        _ => "–".to_owned(),
     }
 }
 
@@ -121,10 +118,13 @@ pub fn format_interval(ms: Option<f64>) -> String {
 pub fn manufacturer_source_text(src: ManufacturerSource) -> String {
     let hex = src.hex();
     match src {
-        ManufacturerSource::CompanyId { known: true, .. } => {
+        // Without the SIG table (public build) no ID is "not in the list": the list is absent.
+        ManufacturerSource::CompanyId { known, .. }
+            if known || !crate::names::SIG_TABLES_INCLUDED =>
+        {
             t_with("scan.mfg.fromCompanyId", &[("id", &hex)])
         }
-        ManufacturerSource::CompanyId { known: false, .. } => {
+        ManufacturerSource::CompanyId { .. } => {
             t_with("scan.mfg.unknownCompanyId", &[("id", &hex)])
         }
         // The UUID gains its curated alias ("0xFEAA (Eddystone)"); the label stays the owner.
@@ -137,13 +137,13 @@ pub fn manufacturer_source_text(src: ManufacturerSource) -> String {
     }
 }
 
-pub fn mono(size: f32) -> FontId {
-    FontId::monospace(size)
+/// The font of text `style` (small 11, body 13, monospace 12.5, heading 15: TXT-1) for text a
+/// painter lays out itself.
+pub fn font(painter: &Painter, style: TextStyle) -> FontId {
+    style.resolve(&painter.ctx().global_style())
 }
 
-pub fn prop(size: f32) -> FontId {
-    FontId::proportional(size)
-}
+pub use crate::widgets::{badge, paint_badge};
 
 /// Single-line text clipped to `max_w` with an ellipsis; returns the drawn width.
 pub fn paint_text(
@@ -164,48 +164,19 @@ pub fn paint_text(
     w
 }
 
-/// Badge: tinted pill with coloured text. Returns its rect.
-pub fn paint_badge(painter: &Painter, left_center: Pos2, text: &str, color: Color32) -> Rect {
-    let galley = painter.layout_no_wrap(text.to_owned(), prop(10.5), color);
-    let size = vec2(galley.size().x + 10.0, 16.0);
-    let rect = Rect::from_min_size(pos2(left_center.x, left_center.y - size.y / 2.0), size);
-    painter.rect(
-        rect,
-        CornerRadius::same(2),
-        color.gamma_multiply(0.14),
-        Stroke::new(1.0, color.gamma_multiply(0.45)),
-        egui::StrokeKind::Inside,
-    );
-    painter.galley(
-        pos2(rect.left() + 5.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        color,
-    );
-    rect
-}
-
-/// Badge as a laid-out widget (detail header).
-pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), prop(10.5), color);
-    let (rect, resp) =
-        ui.allocate_exact_size(vec2(galley.size().x + 10.0, 16.0), egui::Sense::hover());
-    if ui.is_rect_visible(rect) {
-        paint_badge(ui.painter(), rect.left_center(), text, color);
-    }
-    resp
-}
-
 /// Badge with a leading dot (`ClassBadge`).
 pub fn class_badge(ui: &mut Ui, p: &Palette, cls: DisplayClass) -> Response {
     let color = cls.color(p);
     let label = t(cls.label_key());
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.into_owned(), prop(10.5), color);
-    let (rect, resp) =
-        ui.allocate_exact_size(vec2(galley.size().x + 20.0, 16.0), egui::Sense::hover());
+    let galley = ui.painter().layout_no_wrap(
+        label.into_owned(),
+        font(ui.painter(), TextStyle::Small),
+        color,
+    );
+    let (rect, resp) = ui.allocate_exact_size(
+        vec2(galley.size().x + 20.0, BADGE_HEIGHT),
+        egui::Sense::hover(),
+    );
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         painter.rect(
@@ -225,39 +196,40 @@ pub fn class_badge(ui: &mut Ui, p: &Palette, cls: DisplayClass) -> Response {
     resp
 }
 
+/// Width of the signal bar of [`paint_rssi_bar`].
+pub const RSSI_BAR_W: f32 = 40.0;
+/// Space between the signal bar and its number.
+pub const RSSI_BAR_GAP: f32 = 6.0;
+
 /// Compact signal bar + number (`RssiBar`), right-aligned at `right_center`.
-pub fn paint_rssi_bar(painter: &Painter, p: &Palette, right_center: Pos2, rssi: f64, fade: f32) {
+pub fn paint_rssi_bar(painter: &Painter, p: &Palette, right_center: Pos2, rssi: f64) {
     let f = ((rssi + 100.0) / 70.0).clamp(0.04, 1.0) as f32;
     let bar = Rect::from_min_size(
-        pos2(right_center.x - 40.0, right_center.y - 3.0),
-        vec2(40.0, 6.0),
+        pos2(right_center.x - RSSI_BAR_W, right_center.y - 3.0),
+        vec2(RSSI_BAR_W, 6.0),
     );
-    painter.rect_filled(bar, CornerRadius::same(3), p.surface_3.gamma_multiply(fade));
-    let fill = Rect::from_min_size(bar.min, vec2(40.0 * f, 6.0));
-    painter.rect_filled(
-        fill,
-        CornerRadius::same(3),
-        rssi_color(p, rssi).gamma_multiply(fade),
-    );
+    painter.rect_filled(bar, CornerRadius::same(3), p.surface_3);
+    let fill = Rect::from_min_size(bar.min, vec2(RSSI_BAR_W * f, 6.0));
+    painter.rect_filled(fill, CornerRadius::same(3), rssi_color(p, rssi));
     painter.text(
-        pos2(bar.left() - 6.0, right_center.y),
+        pos2(bar.left() - RSSI_BAR_GAP, right_center.y),
         Align2::RIGHT_CENTER,
         format!("{}", rssi.round()),
-        mono(11.5),
-        p.fg.gamma_multiply(fade),
+        font(painter, TextStyle::Monospace),
+        p.fg,
     );
 }
 
-/// Monospace HEX that wraps; "—" when empty (`HexText wrap`).
+/// Monospace HEX that wraps; "–" when empty (`HexText wrap`).
 pub fn hex_text(ui: &mut Ui, p: &Palette, hex: &str, grouped: bool) {
     if hex.is_empty() {
-        ui.label(RichText::new("—").font(mono(12.0)).color(p.fg_faint));
+        ui.label(RichText::new("–").monospace().color(p.fg_faint));
         return;
     }
     ui.add(
         egui::Label::new(
             RichText::new(format_hex_grouped(hex, grouped))
-                .font(mono(12.0))
+                .monospace()
                 .color(p.fg),
         )
         .wrap()
@@ -268,7 +240,7 @@ pub fn hex_text(ui: &mut Ui, p: &Palette, hex: &str, grouped: bool) {
 /// Small monospace value label.
 pub fn mono_label(ui: &mut Ui, p: &Palette, text: impl Into<String>) -> Response {
     ui.add(
-        egui::Label::new(RichText::new(text.into()).font(mono(12.0)).color(p.fg))
+        egui::Label::new(RichText::new(text.into()).monospace().color(p.fg))
             .wrap()
             .selectable(true),
     )
@@ -276,7 +248,7 @@ pub fn mono_label(ui: &mut Ui, p: &Palette, text: impl Into<String>) -> Response
 
 /// Faint small label.
 pub fn faint(ui: &mut Ui, p: &Palette, text: impl Into<String>) -> Response {
-    ui.add(egui::Label::new(RichText::new(text.into()).size(11.0).color(p.fg_faint)).wrap())
+    ui.add(egui::Label::new(RichText::new(text.into()).small().color(p.fg_faint)).wrap())
 }
 
 /// Small icon-only button, tooltip = `label`; greyed out when not
@@ -292,9 +264,9 @@ mod tests {
 
     #[test]
     fn interval_format() {
-        assert_eq!(format_interval(None), "—");
+        assert_eq!(format_interval(None), "–");
         assert_eq!(format_interval(Some(152.4)), "152 ms");
-        assert_eq!(format_interval(Some(1280.0)), "1.28 s");
-        assert_eq!(format_interval(Some(f64::NAN)), "—");
+        assert_eq!(format_interval(Some(1280.0)), "1280 ms");
+        assert_eq!(format_interval(Some(f64::NAN)), "–");
     }
 }

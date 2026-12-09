@@ -42,7 +42,7 @@ pub fn show(ui: &mut Ui, p: &Palette, d: &ScanDevice) {
     let x0 = raw.first().map_or(0.0, |v| v[0]);
     let x1 = raw.last().map_or(1.0, |v| v[0]).max(x0 + 1.0);
 
-    let font = egui::FontId::proportional(10.5);
+    let font = egui::TextStyle::Small.resolve(ui.style());
     let x_axis = AxisHints::new_x()
         .formatter(|m: GridMark, _r| {
             let s = format_time(m.value * 1000.0);
@@ -105,7 +105,7 @@ pub fn show(ui: &mut Ui, p: &Palette, d: &ScanDevice) {
         ui.painter().circle_filled(r.center(), 3.0, p.info);
         ui.label(
             RichText::new(t("scan.detail.chartRaw"))
-                .size(11.0)
+                .small()
                 .color(p.fg_muted),
         );
         ui.add_space(8.0);
@@ -114,13 +114,13 @@ pub fn show(ui: &mut Ui, p: &Palette, d: &ScanDevice) {
             .hline(r.x_range(), r.center().y, egui::Stroke::new(2.0, p.accent));
         ui.label(
             RichText::new(t("scan.detail.chartSmooth"))
-                .size(11.0)
+                .small()
                 .color(p.fg_muted),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 RichText::new(t("scan.detail.chartWindow"))
-                    .size(11.0)
+                    .small()
                     .color(p.fg_faint),
             );
         });

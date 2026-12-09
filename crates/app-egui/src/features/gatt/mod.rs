@@ -14,9 +14,7 @@ mod tree;
 use std::collections::{HashMap, HashSet};
 
 use ble_core::types::{BackendKind, ConnectionInfo, ConnectionState, GattService, SubscribeMode};
-use eframe::egui::{
-    self, Align, CornerRadius, Layout, Response, RichText, Sense, Stroke, Ui, vec2,
-};
+use eframe::egui::{self, RichText, Stroke, Ui};
 
 use crate::bridge::{Bridge, Pending};
 use crate::i18n::{t, t_with};
@@ -27,13 +25,14 @@ use crate::model::conn::view::{address_tail, count_chars, normalize_address_inpu
 use crate::model::toast::ToastKind;
 use crate::model::ui::Tab;
 use crate::names::GattNameKind;
-use crate::theme::{self, Palette, Tone};
+use crate::theme::{self, Palette};
 use crate::widgets::icons::{self, ButtonKind, Icon};
 use crate::{toast, widgets};
+use worker_ui::tabs::{TAB_MAX_WIDTH, Tab as WorkerTab, tab_strip};
+use worker_ui::widgets::StateColor;
 
-use bits::{badge, mono, neutral_badge};
+use bits::{badge, neutral_badge};
 
-const TABS_H: f32 = 30.0;
 const TREE_DEFAULT_W: f32 = 420.0;
 const TREE_MIN_W: f32 = 280.0;
 const TREE_MAX_W: f32 = 760.0;
@@ -41,6 +40,21 @@ const TREE_MAX_W: f32 = 760.0;
 /// Display name of a UUID: user definition > curated alias > SIG table.
 pub fn uuid_name(uuid: &str, kind: GattNameKind) -> Option<String> {
     crate::model::defs::uuid_display_name(uuid, Some(kind)).map(|c| c.into_owned())
+}
+
+/// The name cell of a UUID that [`uuid_name`] has no name for. A standard (16-bit) UUID gets an
+/// empty cell, so only its number shows: the public build has no SIG name table, and those
+/// UUIDs are not unknown, only unnamed (N5). Any other UUID reads "Unknown Service" and so on.
+pub fn unnamed(uuid: &str, kind: GattNameKind) -> String {
+    if crate::names::uuid16(uuid).is_some() {
+        return String::new();
+    }
+    let key = match kind {
+        GattNameKind::Service => "gatt.unknownService",
+        GattNameKind::Characteristic => "gatt.unknownCharacteristic",
+        GattNameKind::Descriptor => "gatt.unknownDescriptor",
+    };
+    t(key).into_owned()
 }
 
 /// Backend of the shown adapter (`None` until the first `adapter_info`).
@@ -388,15 +402,11 @@ impl GattPage {
                 .inner_margin(egui::Margin::symmetric(12, 6))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(title).size(12.0).strong().color(p.warn));
+                    ui.label(RichText::new(title).strong().color(p.warn));
                     for item in items {
                         ui.add(
-                            egui::Label::new(
-                                RichText::new(format!("•  {item}"))
-                                    .size(12.0)
-                                    .color(p.fg_muted),
-                            )
-                            .wrap(),
+                            egui::Label::new(RichText::new(format!("•  {item}")).color(p.fg_muted))
+                                .wrap(),
                         );
                     }
                 });
@@ -443,17 +453,27 @@ impl GattPage {
         } else {
             t("gatt.connect")
         };
+        // Connect is the page's main action only while nothing is connected (CK-4, decision
+        // 4-8); with a connection open the window's primary button belongs to that connection
+        // (BTN-2), so Connect is a secondary button then.
+        let kind = if model.conn.selected().is_none() {
+            ButtonKind::Primary
+        } else {
+            ButtonKind::Default
+        };
         let go = icons::button(
             ui,
-            ButtonKind::Primary,
+            kind,
             Some(if busy { Icon::LoaderCircle } else { Icon::Plug }),
             &label,
             address.is_some() && !busy,
-        )
-        .clicked();
+        );
+        // BTN-4. While connecting the label itself says so.
+        let reason = address.is_none().then(|| t("gatt.blocked_enterAddress"));
+        let go = widgets::why_disabled(go, reason.as_deref()).clicked();
         let p = theme::current(ui.ctx());
         let mut edit = egui::TextEdit::singleline(&mut self.connect_text)
-            .font(mono(12.0))
+            .font(egui::TextStyle::Monospace)
             .hint_text("AA:BB:CC:DD:EE:FF")
             .desired_width(150.0);
         if invalid {
@@ -478,7 +498,9 @@ impl GattPage {
         }
     }
 
-    /// One tab per connection: state dot, "name · EE:FF" (or the address), close (= disconnect).
+    /// One tab per connection (`worker_ui::tabs::tab_strip`, TAB-1..3): state dot, "name · EE:FF"
+    /// (or the address) cut with "…" at the strip's maximum width, close (= disconnect). The
+    /// chosen tab is filled, and the strip scrolls by whole tabs.
     fn sub_tabs(
         &mut self,
         ui: &mut Ui,
@@ -487,23 +509,39 @@ impl GattPage {
         current: &str,
         actions: &mut Vec<Action>,
     ) {
+        let infos: Vec<&ConnectionInfo> = conn.connections().collect();
+        let names: Vec<String> = infos.iter().map(|c| tab_name(c)).collect();
+        let states: Vec<std::borrow::Cow<'static, str>> =
+            infos.iter().map(|c| t(state_key(c.state))).collect();
+        let tabs: Vec<WorkerTab<'_>> = infos
+            .iter()
+            .zip(names.iter().zip(&states))
+            .map(|(c, (name, state))| {
+                WorkerTab::new(name).state(state_of(c.state), Some(state.as_ref()))
+            })
+            .collect();
+        let active = infos.iter().position(|c| c.address == current);
         let frame = egui::Frame::NONE
             .fill(p.surface)
-            .inner_margin(egui::Margin::symmetric(4, 0))
+            .inner_margin(egui::Margin::symmetric(4, 2))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.set_height(TABS_H);
-                egui::ScrollArea::horizontal()
-                    .id_salt("gatt_tabs")
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 0.0;
-                            for c in conn.connections() {
-                                tab_item(ui, p, c, c.address == current, actions);
-                            }
-                        });
-                    });
+                tab_strip(
+                    ui,
+                    "gatt_tabs",
+                    &tabs,
+                    active,
+                    TAB_MAX_WIDTH,
+                    &t("gatt.tabClose_tip"),
+                )
             });
+        let strip = frame.inner;
+        if let Some(c) = strip.selected.and_then(|i| infos.get(i)) {
+            actions.push(Action::Select(c.address.clone()));
+        }
+        if let Some(c) = strip.closed.and_then(|i| infos.get(i)) {
+            actions.push(Action::Run(c.address.clone(), Req::Disconnect));
+        }
         let r = frame.response.rect;
         ui.painter()
             .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -623,65 +661,83 @@ impl GattPage {
             .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.horizontal(|ui| {
-                            let name = info
-                                .name
-                                .clone()
-                                .unwrap_or_else(|| t("gatt.unnamed").into_owned());
-                            ui.label(RichText::new(name).size(14.0).strong().color(p.fg));
-                            let color = if connected { p.ok } else { p.warn };
-                            badge(ui, &t(state_key(info.state)), color);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(address).font(mono(11.5)).color(p.fg_muted),
-                                )
-                                .selectable(true),
-                            );
-                            if icons::icon_button(ui, Icon::Copy, &t("gatt.copyAddress"), false)
-                                .clicked()
-                            {
-                                actions.push(Action::Copy(address.clone()));
+                // A toolbar, so the buttons go to their own row in a narrow window instead of
+                // running over the chips (SPC-1, 760 px).
+                worker_ui::toolbar::toolbar(
+                    ui,
+                    ("gatt_conn_head", address),
+                    &[false, false],
+                    &[false],
+                    |ui, block, group| match (block, group) {
+                        (worker_ui::toolbar::Block::Left, 0) => {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                ui.horizontal(|ui| {
+                                    let name = info
+                                        .name
+                                        .clone()
+                                        .unwrap_or_else(|| t("gatt.unnamed").into_owned());
+                                    ui.label(RichText::new(name).heading().strong().color(p.fg));
+                                    let color = if connected { p.ok } else { p.warn };
+                                    badge(ui, &t(state_key(info.state)), color);
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 2.0;
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(address).monospace().color(p.fg_muted),
+                                        )
+                                        .selectable(true),
+                                    );
+                                    if icons::icon_button(
+                                        ui,
+                                        Icon::Copy,
+                                        &t("gatt.copyAddress"),
+                                        false,
+                                    )
+                                    .clicked()
+                                    {
+                                        actions.push(Action::Copy(address.clone()));
+                                    }
+                                });
+                            });
+                        }
+                        (worker_ui::toolbar::Block::Left, _) => {
+                            let mtu = match info.mtu {
+                                Some(m) => t_with("gatt.mtu", &[("mtu", &m.to_string())]),
+                                None => t("gatt.mtuUnknown").into_owned(),
+                            };
+                            neutral_badge(ui, p, &mtu).on_hover_text(t("gatt.mtuHint"));
+                            if info.paired {
+                                badge(ui, &t("gatt.paired"), p.ok);
+                            } else {
+                                neutral_badge(ui, p, &t("gatt.notPaired"));
                             }
-                        });
-                    });
-                    ui.add_space(8.0);
-                    let mtu = match info.mtu {
-                        Some(m) => t_with("gatt.mtu", &[("mtu", &m.to_string())]),
-                        None => t("gatt.mtuUnknown").into_owned(),
-                    };
-                    neutral_badge(ui, p, &mtu).on_hover_text(t("gatt.mtuHint"));
-                    if info.paired {
-                        badge(ui, &t("gatt.paired"), p.ok);
-                    } else {
-                        neutral_badge(ui, p, &t("gatt.notPaired"));
-                    }
-                    if let Some(s) = info.services.as_deref() {
-                        let text = t_with(
-                            "gatt.servicesCount",
-                            &[
-                                ("services", &s.len().to_string()),
-                                ("chars", &count_chars(Some(s)).to_string()),
-                            ],
-                        );
-                        neutral_badge(ui, p, &text);
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        self.header_actions(ui, p, info, actions);
-                    });
-                });
+                            if let Some(s) = info.services.as_deref() {
+                                let text = t_with(
+                                    "gatt.servicesCount",
+                                    &[
+                                        ("services", &s.len().to_string()),
+                                        ("chars", &count_chars(Some(s)).to_string()),
+                                    ],
+                                );
+                                neutral_badge(ui, p, &text);
+                            }
+                        }
+                        // Left to right, as a toolbar group must be: a right-to-left layout takes
+                        // all the room the group is given and is then measured that wide.
+                        (worker_ui::toolbar::Block::Right, _) => {
+                            self.header_actions(ui, p, info, actions);
+                        }
+                    },
+                );
             });
         let r = frame.response.rect;
         ui.painter()
             .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
     }
 
-    /// Right-to-left: Disconnect, Pair/Unpair, Re-discover.
+    /// Left to right: Re-discover, Pair/Unpair, Disconnect (Disconnect at the right end).
     fn header_actions(
         &mut self,
         ui: &mut Ui,
@@ -691,50 +747,6 @@ impl GattPage {
     ) {
         let address = &info.address;
         let connected = info.state == ConnectionState::Connected;
-        let disconnecting = self.busy(address, |r| *r == Req::Disconnect);
-        let label = if info.state == ConnectionState::Connecting {
-            t("common.cancel")
-        } else {
-            t("gatt.disconnect")
-        };
-        let icon = if disconnecting {
-            Icon::LoaderCircle
-        } else {
-            Icon::Unplug
-        };
-        if icons::button(ui, ButtonKind::Danger, Some(icon), &label, !disconnecting).clicked() {
-            actions.push(Action::Run(address.clone(), Req::Disconnect));
-        }
-        let name = info.name.clone().unwrap_or_else(|| address.clone());
-        if info.paired {
-            let busy = self.busy(address, |r| *r == Req::Unpair);
-            let icon = if busy {
-                Icon::LoaderCircle
-            } else {
-                Icon::ShieldOff
-            };
-            if icons::button(
-                ui,
-                ButtonKind::Default,
-                Some(icon),
-                &t("gatt.unpair"),
-                connected && !busy,
-            )
-            .clicked()
-            {
-                actions.push(Action::ConfirmUnpair(address.clone(), name));
-            }
-        } else if icons::button(
-            ui,
-            ButtonKind::Default,
-            Some(Icon::ShieldCheck),
-            &t("gatt.pair"),
-            connected,
-        )
-        .clicked()
-        {
-            actions.push(Action::OpenPair(address.clone(), name));
-        }
         let discovering = self.busy(address, |r| matches!(r, Req::Discover { .. }));
         let label = if discovering {
             t("common.loading")
@@ -767,7 +779,7 @@ impl GattPage {
                     (true, "gatt.rediscoverCached", "gatt.rediscoverCachedHint"),
                 ] {
                     let resp = ui.add(
-                        egui::Button::new(menu_item_job(p, &t(label), &t(hint)))
+                        egui::Button::new(menu_item_job(ui.style(), p, &t(label), &t(hint)))
                             .frame(false)
                             .wrap(),
                     );
@@ -782,6 +794,50 @@ impl GattPage {
                     }
                 }
             });
+        let name = info.name.clone().unwrap_or_else(|| address.clone());
+        if info.paired {
+            let busy = self.busy(address, |r| *r == Req::Unpair);
+            let icon = if busy {
+                Icon::LoaderCircle
+            } else {
+                Icon::ShieldOff
+            };
+            let unpair = icons::button(
+                ui,
+                ButtonKind::Default,
+                Some(icon),
+                &t("gatt.unpair"),
+                connected && !busy,
+            );
+            let reason = (!connected).then(|| t("gatt.blocked_notConnected"));
+            if widgets::why_disabled(unpair, reason.as_deref()).clicked() {
+                actions.push(Action::ConfirmUnpair(address.clone(), name));
+            }
+        } else if icons::button(
+            ui,
+            ButtonKind::Default,
+            Some(Icon::ShieldCheck),
+            &t("gatt.pair"),
+            connected,
+        )
+        .clicked()
+        {
+            actions.push(Action::OpenPair(address.clone(), name));
+        }
+        let disconnecting = self.busy(address, |r| *r == Req::Disconnect);
+        let label = if info.state == ConnectionState::Connecting {
+            t("common.cancel")
+        } else {
+            t("gatt.disconnect")
+        };
+        let icon = if disconnecting {
+            Icon::LoaderCircle
+        } else {
+            Icon::Unplug
+        };
+        if icons::button(ui, ButtonKind::Default, Some(icon), &label, !disconnecting).clicked() {
+            actions.push(Action::Run(address.clone(), Req::Disconnect));
+        }
     }
 
     fn dialogs(&mut self, ctx: &egui::Context, p: &Palette, bridge: &Bridge, model: &mut Model) {
@@ -826,17 +882,22 @@ impl GattPage {
 }
 
 /// Menu entry: label, hint below in faint text.
-fn menu_item_job(p: &Palette, label: &str, hint: &str) -> egui::text::LayoutJob {
+fn menu_item_job(
+    style: &egui::Style,
+    p: &Palette,
+    label: &str,
+    hint: &str,
+) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.append(
         label,
         0.0,
-        egui::TextFormat::simple(egui::FontId::proportional(12.5), p.fg),
+        egui::TextFormat::simple(egui::TextStyle::Body.resolve(style), p.fg),
     );
     job.append(
         &format!("\n{hint}"),
         0.0,
-        egui::TextFormat::simple(egui::FontId::proportional(11.0), p.fg_faint),
+        egui::TextFormat::simple(egui::TextStyle::Small.resolve(style), p.fg_faint),
     );
     job
 }
@@ -859,97 +920,153 @@ fn state_key(s: ConnectionState) -> &'static str {
     }
 }
 
-fn tab_item(ui: &mut Ui, p: &Palette, c: &ConnectionInfo, active: bool, actions: &mut Vec<Action>) {
-    let label = match &c.name {
+/// "name · EE:FF", or the address when the device has no name.
+fn tab_name(c: &ConnectionInfo) -> String {
+    match &c.name {
         Some(n) => format!("{n} · {}", address_tail(&c.address)),
         None => c.address.clone(),
-    };
-    let color = if active { p.fg } else { p.fg_muted };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label, egui::FontId::proportional(12.0), color);
-    let w = 12.0 + 6.0 + 6.0 + galley.size().x + 6.0 + 20.0 + 6.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, TABS_H), Sense::click());
-    let painter = ui.painter();
-    if active {
-        painter.rect_filled(rect, CornerRadius::ZERO, p.bg);
-        painter.hline(
-            rect.x_range(),
-            rect.bottom() - 1.0,
-            Stroke::new(2.0, p.accent),
-        );
-    } else if resp.hovered() {
-        painter.rect_filled(rect, CornerRadius::ZERO, p.surface_2);
     }
-    let cy = rect.center().y;
-    let dot = if c.state == ConnectionState::Connected {
-        p.tone(Tone::Ok)
-    } else {
-        p.tone(Tone::Warn)
-    };
-    painter.circle_filled(egui::pos2(rect.left() + 15.0, cy), 3.0, dot);
-    painter.galley(
-        egui::pos2(rect.left() + 24.0, cy - galley.size().y / 2.0),
-        galley.clone(),
-        color,
-    );
-    let x_rect =
-        egui::Rect::from_center_size(egui::pos2(rect.right() - 16.0, cy), vec2(24.0, 22.0));
-    let close = ui
-        .scope_builder(egui::UiBuilder::new().max_rect(x_rect), |ui| {
-            icons::icon_button(ui, Icon::X, &t("gatt.disconnect"), false)
-        })
-        .inner;
-    if close.clicked() {
-        actions.push(Action::Run(c.address.clone(), Req::Disconnect));
-    } else if resp.clicked() {
-        actions.push(Action::Select(c.address.clone()));
-    }
-    let title = format!(
-        "{} · {}",
-        c.name.as_deref().unwrap_or(&c.address),
-        t(state_key(c.state))
-    );
-    resp.on_hover_text(title);
 }
 
-/// Status-bar cell: number of connected devices. Click opens the tab.
-pub fn status_item(ui: &mut Ui, p: &Palette, conn: &ConnModel) -> Response {
-    let (connected, connecting) = conn.counts();
-    let tone = if connecting > 0 {
-        Some(Tone::Warn)
-    } else if connected > 0 {
-        Some(Tone::Ok)
-    } else {
-        None
-    };
-    let hover = (!conn.is_empty()).then(|| {
-        conn.connections()
-            .map(|c| {
-                format!(
-                    "{} · {}",
-                    c.name.as_deref().unwrap_or(&c.address),
-                    t(state_key(c.state))
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    });
-    widgets::status_item(
-        ui,
-        p,
-        &t("status.connections"),
-        &conn.summary(),
-        tone,
-        hover.as_deref(),
-        true,
-    )
+/// The tab's state dot: connected green, connecting yellow, disconnected gray.
+fn state_of(s: ConnectionState) -> StateColor {
+    match s {
+        ConnectionState::Connected => StateColor::Green,
+        ConnectionState::Connecting => StateColor::Yellow,
+        ConnectionState::Disconnected => StateColor::Gray,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use ble_core::types::AdapterInfo;
+    use worker_ui::test_support::run_frame;
+
+    fn ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::theme::apply(&ctx, crate::model::ui::ThemePreference::Light);
+        ctx
+    }
+
+    /// N5: a standard UUID without a name leaves the name cell empty (the public build has no SIG
+    /// table); a vendor UUID without a name still says it is unknown.
+    #[test]
+    fn an_unnamed_standard_uuid_leaves_the_name_empty() {
+        let standard = "00002a24-0000-1000-8000-00805f9b34fb";
+        assert_eq!(unnamed(standard, GattNameKind::Characteristic), "");
+        assert_eq!(unnamed(standard, GattNameKind::Service), "");
+        let vendor = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+        assert_eq!(
+            unnamed(vendor, GattNameKind::Service),
+            t("gatt.unknownService")
+        );
+        assert!(!unnamed(vendor, GattNameKind::Descriptor).is_empty());
+    }
+
+    /// TAB-1: a connected tab has the green dot, a connecting one the yellow, a closed one gray.
+    #[test]
+    fn tab_dots_follow_the_state() {
+        assert_eq!(state_of(ConnectionState::Connected), StateColor::Green);
+        assert_eq!(state_of(ConnectionState::Connecting), StateColor::Yellow);
+        assert_eq!(state_of(ConnectionState::Disconnected), StateColor::Gray);
+    }
+
+    /// TAB-2: a long device name is cut at the strip's maximum width; a short one is narrower.
+    #[test]
+    fn tabs_stop_at_the_maximum_width() {
+        let ctx = ctx();
+        let long =
+            "A very long device name that goes on and on and on and on and on and on".repeat(3);
+        let mut tabs = Vec::new();
+        run_frame(&ctx, |ui| {
+            let list = [WorkerTab::new(&long), WorkerTab::new("Tag")];
+            tabs = tab_strip(ui, "t", &list, Some(0), TAB_MAX_WIDTH, "Close").tabs;
+        });
+        assert!(tabs[0].width() <= TAB_MAX_WIDTH + 0.5, "{tabs:?}");
+        assert!(tabs[1].width() < tabs[0].width());
+    }
+
+    /// SPC-1: the connection header's buttons end at the window's right edge, Disconnect last, at 1100
+    /// and at 760 px, after the connection goes from Connecting to Connected (a right-to-left
+    /// group was measured as wide as the room it was given, and kept that width).
+    #[test]
+    fn the_header_keeps_disconnect_in_the_window() {
+        use crate::bridge::{Backend, Bridge};
+        let words: Vec<String> = crate::i18n::Locale::ALL
+            .iter()
+            .map(|l| crate::i18n::t_in(*l, "gatt.disconnect").into_owned())
+            .collect();
+        for width in [1100.0, 760.0] {
+            let ctx = ctx();
+            let dir = std::env::temp_dir()
+                .join(format!("app-egui-gatt-head-{width}-{}", std::process::id()));
+            let bridge = Bridge::start(dir, ctx.clone(), Backend::Null).expect("bridge");
+            let mut model = Model::default();
+            let mut page = GattPage::new(true);
+            let mut info = ConnectionInfo {
+                address: "00:00:5E:00:53:01".to_owned(),
+                name: Some("NUS Dev Board".to_owned()),
+                state: ConnectionState::Connecting,
+                mtu: None,
+                paired: false,
+                services: None,
+            };
+            let mut right = None;
+            for frame in 0..8 {
+                if frame == 0 || frame == 3 {
+                    if frame == 3 {
+                        info.state = ConnectionState::Connected;
+                        info.mtu = Some(247);
+                        info.services = Some(Vec::new());
+                    }
+                    model.conn.apply(info.clone());
+                    model.conn.select(Some(&info.address));
+                }
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 720.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        page.show(ui, &bridge, &mut model);
+                    });
+                });
+                out.textures_delta.clear();
+                right = None;
+                crate::widgets::test_util::for_each_text(&out, &mut |t| {
+                    if words.iter().any(|w| t.galley.text().ends_with(w.as_str())) {
+                        right = Some(t.pos.x + t.galley.size().x);
+                    }
+                });
+            }
+            let right = right.expect("Disconnect is drawn");
+            // In the window, and at its right end: the right block ends at the right edge.
+            assert!(
+                right <= width && right > width - 60.0,
+                "Disconnect ends at {right} in {width}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tab_is_named_by_the_device_name_and_the_end_of_its_address() {
+        let mut c = ConnectionInfo {
+            address: "AA:BB:CC:DD:EE:FF".to_owned(),
+            name: None,
+            state: ConnectionState::Connected,
+            mtu: None,
+            paired: false,
+            services: None,
+        };
+        assert_eq!(tab_name(&c), "AA:BB:CC:DD:EE:FF");
+        c.name = Some("Tag".to_owned());
+        assert_eq!(tab_name(&c), format!("Tag · {}", address_tail(&c.address)));
+    }
 
     fn adapter(backend: BackendKind) -> AdapterModel {
         let mut m = AdapterModel::default();

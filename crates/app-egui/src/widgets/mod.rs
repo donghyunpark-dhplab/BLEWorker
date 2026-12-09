@@ -6,109 +6,85 @@ pub mod icons;
 pub mod number_field;
 
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Layout, Response, RichText, Sense, Stroke, Ui, vec2,
+    self, Align, Color32, CornerRadius, Layout, Painter, Pos2, Rect, Response, RichText, Sense,
+    Stroke, TextStyle, Ui, pos2, vec2,
 };
+use worker_ui::widgets::Choice;
 
-use crate::theme::{self, Palette, Tone};
+use crate::theme;
 
-/// Status-bar cell: optional dot, faint label, muted value; clickable when
-/// `clickable`. Returns the cell's response.
-pub fn status_item(
-    ui: &mut Ui,
-    p: &Palette,
-    label: &str,
-    value: &str,
-    tone: Option<Tone>,
-    hover: Option<&str>,
-    clickable: bool,
-) -> Response {
-    let font = egui::FontId::proportional(11.5);
-    let label_g = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font.clone(), p.fg_faint);
-    let value_g = ui
-        .painter()
-        .layout_no_wrap(value.to_owned(), font, p.fg_muted);
-    let pad = 10.0;
-    let dot_w = if tone.is_some() { 6.0 + 6.0 } else { 0.0 };
-    let w = pad + dot_w + label_g.size().x + 6.0 + value_g.size().x + pad;
-    let h = ui.available_height();
-    let sense = if clickable {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), sense);
-    if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        if clickable && resp.hovered() {
-            painter.rect_filled(rect, 0.0, p.surface_3);
-        }
-        painter.vline(rect.right(), rect.y_range(), Stroke::new(1.0, p.line));
-        let mut x = rect.left() + pad;
-        let cy = rect.center().y;
-        if let Some(t) = tone {
-            painter.circle_filled(egui::pos2(x + 3.0, cy), 3.0, p.tone(t));
-            x += dot_w;
-        }
-        painter.galley(
-            egui::pos2(x, cy - label_g.size().y / 2.0),
-            label_g.clone(),
-            p.fg_faint,
-        );
-        x += label_g.size().x + 6.0;
-        painter.galley(
-            egui::pos2(x, cy - value_g.size().y / 2.0),
-            value_g,
-            p.fg_muted,
-        );
-    }
-    let resp = if clickable {
-        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-    } else {
-        resp
-    };
-    match hover {
-        Some(h) => resp.on_hover_text(h),
-        None => resp,
-    }
+/// "Pick one" in one row of equal-width cells (SEG-1 to SEG-3): `worker_ui::widgets::segmented`.
+/// Returns the newly picked value, if any. In a disabled `ui` every cell is disabled.
+pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, value: T, items: &[(T, String)]) -> Option<T> {
+    let enabled = ui.is_enabled();
+    let choices: Vec<Choice<T>> = items
+        .iter()
+        .map(|(id, label)| Choice::new(*id, label.as_str()).enabled(enabled))
+        .collect();
+    // The labels tell this control from another in the same `ui`.
+    let salt = items
+        .iter()
+        .map(|(_, label)| label.as_str())
+        .collect::<Vec<_>>()
+        .join("|");
+    let mut current = value;
+    let out = worker_ui::widgets::segmented(ui, ("ble_segmented", salt), &mut current, &choices);
+    out.response.changed().then_some(current)
 }
 
-/// Compact button group (`Tabs variant="segmented"`). Returns the newly picked value, if any.
-pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, value: T, items: &[(T, String)]) -> Option<T> {
-    let p = theme::current(ui.ctx());
-    let mut picked = None;
-    egui::Frame::NONE
-        .fill(p.surface)
-        .stroke(Stroke::new(1.0, p.line_strong))
-        .corner_radius(CornerRadius::same(3))
-        .inner_margin(egui::Margin::same(1))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            ui.horizontal(|ui| {
-                for (id, label) in items {
-                    let active = *id == value;
-                    let text = RichText::new(label.as_str()).size(12.0).color(if active {
-                        p.fg
-                    } else {
-                        p.fg_muted
-                    });
-                    let btn = egui::Button::new(text)
-                        .fill(if active {
-                            p.surface_3
-                        } else {
-                            Color32::TRANSPARENT
-                        })
-                        .stroke(Stroke::NONE)
-                        .corner_radius(CornerRadius::same(2))
-                        .min_size(vec2(0.0, 22.0));
-                    if ui.add(btn).clicked() && !active {
-                        picked = Some(*id);
-                    }
-                }
-            });
-        });
-    picked
+/// Height of a badge.
+pub const BADGE_HEIGHT: f32 = 16.0;
+/// Room left and right of a badge's text.
+const BADGE_PAD: f32 = 5.0;
+
+/// Badge: a tinted pill with coloured text in the small text size (the one badge of the app, GEN-1).
+/// Paints it with its left edge centre at `left_center`; returns its rect.
+pub fn paint_badge(painter: &Painter, left_center: Pos2, text: &str, color: Color32) -> Rect {
+    let font = TextStyle::Small.resolve(&painter.ctx().global_style());
+    let galley = painter.layout_no_wrap(text.to_owned(), font, color);
+    let size = vec2(galley.size().x + 2.0 * BADGE_PAD, BADGE_HEIGHT);
+    let rect = Rect::from_min_size(pos2(left_center.x, left_center.y - size.y / 2.0), size);
+    painter.rect(
+        rect,
+        CornerRadius::same(2),
+        color.gamma_multiply(0.14),
+        Stroke::new(1.0, color.gamma_multiply(0.45)),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(
+        pos2(
+            rect.left() + BADGE_PAD,
+            rect.center().y - galley.size().y / 2.0,
+        ),
+        galley,
+        color,
+    );
+    rect
+}
+
+/// The width of a badge with `text` as `painter` lays it out.
+pub fn badge_width_in(painter: &Painter, text: &str) -> f32 {
+    let font = TextStyle::Small.resolve(&painter.ctx().global_style());
+    painter
+        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
+        .size()
+        .x
+        + 2.0 * BADGE_PAD
+}
+
+/// The width of a badge with `text`.
+pub fn badge_width(ui: &Ui, text: &str) -> f32 {
+    badge_width_in(ui.painter(), text)
+}
+
+/// [`paint_badge`] as a laid-out widget.
+pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(badge_width(ui, text), BADGE_HEIGHT), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        paint_badge(ui.painter(), rect.left_center(), text, color);
+    }
+    resp
 }
 
 /// Header row at the top of pages and panels (`SectionHeader`).
@@ -121,7 +97,7 @@ pub fn section_header(ui: &mut Ui, title: &str, actions: impl FnOnce(&mut Ui)) {
             ui.set_height(32.0);
             ui.set_width(ui.available_width());
             ui.horizontal_centered(|ui| {
-                ui.label(RichText::new(title).size(12.0).strong().color(p.fg_muted));
+                ui.label(RichText::new(title).strong().color(p.fg_muted));
                 ui.with_layout(Layout::right_to_left(Align::Center), actions);
             });
         });
@@ -140,7 +116,7 @@ pub fn empty_state_icon(ui: &mut Ui, icon: icons::Icon, title: &str, hint: Optio
     empty_state_action(ui, icon, title, hint, None);
 }
 
-/// `EmptyState icon={…} action={<Button …>}`: 28 px icon in the faint text colour (a
+/// `EmptyState icon={…} action={<Button …>}`: extra large icon in the faint text colour (a
 /// `LoaderCircle` spins), title, hint, then the action button
 /// `(kind, icon, label)`. Returns whether the button was clicked.
 pub fn empty_state_action(
@@ -173,15 +149,13 @@ pub fn empty_state_action(
         }
         // `gap-2` between the parts.
         ui.add_space(4.0);
-        ui.label(RichText::new(title).size(13.0).color(p.fg_muted));
+        ui.label(RichText::new(title).color(p.fg_muted));
         if let Some(hint) = hint {
             // `max-w-sm`: the hint wraps at 384 px.
             let w = ui.available_width().min(384.0);
             ui.allocate_ui(vec2(w, 0.0), |ui| {
                 ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                    ui.add(
-                        egui::Label::new(RichText::new(hint).size(12.0).color(p.fg_faint)).wrap(),
-                    );
+                    ui.add(egui::Label::new(RichText::new(hint).small().color(p.fg_faint)).wrap());
                 });
             });
         }
@@ -193,16 +167,13 @@ pub fn empty_state_action(
     clicked
 }
 
-/// Accent ("primary") button.
+/// Accent ("primary") button: `worker_ui::widgets::primary_button`; disabled when not `enabled`.
 pub fn primary_button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
-    let p = theme::current(ui.ctx());
-    ui.add_enabled(
-        enabled,
-        egui::Button::new(RichText::new(text).color(p.accent_fg))
-            .fill(p.accent)
-            .stroke(Stroke::NONE)
-            .min_size(vec2(0.0, 24.0)),
-    )
+    if enabled {
+        worker_ui::widgets::primary_button(ui, None, text)
+    } else {
+        ui.add_enabled(false, egui::Button::new(text))
+    }
 }
 
 /// Column widths of a CSS grid track list for a row `total` px wide: `(px, 0.0)` is a fixed
@@ -254,8 +225,137 @@ pub fn grid_min_width(cols: &[(f32, f32)]) -> f32 {
     cols.iter().map(|c| c.0).sum()
 }
 
+/// Helpers for the screen tests of this crate: a context like the app's, and a walk over what a
+/// pass drew.
+/// `add` in a column exactly `width` wide. A text field sizes itself from the room it is given,
+/// and a toolbar group (`worker_ui::toolbar::toolbar`) first gets no room at all and then keeps
+/// the size it measured: without this the field stays one character wide.
+pub fn fixed_width<R>(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+        ui.set_width(width);
+        add(ui)
+    })
+    .inner
+}
+
+#[cfg(test)]
+pub(crate) mod test_util {
+    use eframe::egui::{self, Shape};
+    use worker_ui::theme::TEXT_SIZES;
+
+    use crate::model::ui::ThemePreference;
+
+    /// A context with the app's fonts and the light theme.
+    pub fn test_ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::theme::apply(&ctx, ThemePreference::Light);
+        ctx
+    }
+
+    fn walk(shape: &Shape, f: &mut dyn FnMut(&Shape)) {
+        f(shape);
+        if let Shape::Vec(v) = shape {
+            for s in v {
+                walk(s, f);
+            }
+        }
+    }
+
+    /// Calls `f` with every shape of `out`, nested ones too.
+    pub fn for_each_shape(out: &egui::FullOutput, f: &mut dyn FnMut(&Shape)) {
+        for c in &out.shapes {
+            walk(&c.shape, f);
+        }
+    }
+
+    /// Calls `f` with every text shape of `out`.
+    pub fn for_each_text(out: &egui::FullOutput, f: &mut dyn FnMut(&egui::epaint::TextShape)) {
+        for_each_shape(out, &mut |s| {
+            if let Shape::Text(t) = s {
+                f(t);
+            }
+        });
+    }
+
+    /// TXT-1: every text drawn (icons are glyphs of the icon font, not text) is in one of the
+    /// four sizes of the crate's theme, or in one of `extra` (the finder's display sizes).
+    pub fn assert_text_sizes(out: &egui::FullOutput, what: &str, extra: &[f32]) {
+        let mut found = 0;
+        for_each_text(out, &mut |t| {
+            for section in &t.galley.job.sections {
+                let font = &section.format.font_id;
+                if font.family == egui::FontFamily::Name(crate::fonts::ICON_FAMILY.into()) {
+                    continue;
+                }
+                found += 1;
+                assert!(
+                    TEXT_SIZES.contains(&font.size) || extra.contains(&font.size),
+                    "{what}: {:?} is {} points",
+                    t.galley.text(),
+                    font.size
+                );
+            }
+        });
+        assert!(found > 0, "{what}: no text drawn");
+    }
+
+    /// [`assert_text_sizes`] without extra sizes.
+    pub fn assert_crate_text_sizes(out: &egui::FullOutput, what: &str) {
+        assert_text_sizes(out, what, &[]);
+    }
+
+    /// The sizes of the icons drawn (glyphs of the icon font): ICN-1 allows four.
+    pub fn icon_sizes(out: &egui::FullOutput) -> Vec<f32> {
+        let mut sizes = Vec::new();
+        for_each_text(out, &mut |t| {
+            for section in &t.galley.job.sections {
+                let font = &section.format.font_id;
+                if font.family == egui::FontFamily::Name(crate::fonts::ICON_FAMILY.into()) {
+                    sizes.push(font.size);
+                }
+            }
+        });
+        sizes
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// A text field in a toolbar group keeps its width (it first gets no room in a group).
+    #[test]
+    fn a_field_in_a_toolbar_group_keeps_its_width() {
+        use worker_ui::toolbar::{Block, toolbar};
+        let ctx = egui::Context::default();
+        let mut text = String::new();
+        let mut width = 0.0;
+        for _ in 0..4 {
+            worker_ui::test_support::run_frame(&ctx, |ui| {
+                toolbar(ui, "t", &[false], &[], |ui, block, _| {
+                    if block == Block::Left {
+                        width = super::fixed_width(ui, 200.0, |ui| {
+                            ui.add(egui::TextEdit::singleline(&mut text).desired_width(200.0))
+                        })
+                        .rect
+                        .width();
+                    }
+                });
+            });
+        }
+        assert!(width >= 199.0, "{width}");
+    }
+
+    /// BTN-4: the reason a Save or Revert is disabled; none while it can be used.
+    #[test]
+    fn disabled_save_and_revert_have_a_reason() {
+        assert!(super::save_blocked(true, 0, false).is_none());
+        assert!(super::save_blocked(false, 0, false).is_some());
+        assert!(super::save_blocked(true, 2, false).is_some());
+        assert!(super::save_blocked(true, 0, true).is_some());
+        assert!(super::revert_blocked(true).is_none());
+        assert!(super::revert_blocked(false).is_some());
+    }
+
     use super::*;
 
     #[test]
@@ -281,4 +381,104 @@ mod tests {
         assert!((wide.iter().sum::<f32>() - 1180.0).abs() < 0.01);
         assert!((wide[1] / wide[3] - 1.4).abs() < 0.001);
     }
+
+    use super::test_util::{assert_crate_text_sizes, for_each_shape, icon_sizes, test_ctx};
+    use worker_ui::test_support::run_frame;
+    use worker_ui::theme::palette_of;
+
+    /// SEG-1 to SEG-3: the control is the crate's: every cell as wide as the widest label with
+    /// room at both ends, and only the chosen cell is filled, with the accent.
+    #[test]
+    fn segmented_is_the_crate_control() {
+        let ctx = test_ctx();
+        let items = [(1, "A".to_owned()), (2, "A much longer label".to_owned())];
+        let mut cells = Vec::new();
+        let mut accent = None;
+        let out = run_frame(&ctx, |ui| {
+            accent = Some(palette_of(ui).accent_fill);
+            assert_eq!(segmented(ui, 1, &items), None, "no click, no change");
+        });
+        let accent = accent.unwrap();
+        for_each_shape(&out, &mut |s| {
+            if let egui::Shape::Rect(r) = s
+                && r.fill == accent
+            {
+                cells.push(r.rect);
+            }
+        });
+        assert_eq!(cells.len(), 1, "one chosen cell is filled with the accent");
+        let widest = worker_ui::widgets::SEGMENT_SIDE_PADDING * 2.0;
+        assert!(cells[0].width() > widest + 60.0, "{:?}", cells[0]);
+        assert_crate_text_sizes(&out, "segmented");
+    }
+
+    /// The one badge: small text, one height, a tint of its colour.
+    #[test]
+    fn the_badge_is_small_and_has_one_height() {
+        let ctx = test_ctx();
+        let mut rects = Vec::new();
+        let out = run_frame(&ctx, |ui| {
+            for text in ["iBeacon", "Connectable"] {
+                rects.push(badge(ui, text, Color32::RED).rect);
+            }
+        });
+        assert!(rects.iter().all(|r| r.height() == BADGE_HEIGHT));
+        assert!(rects[1].width() > rects[0].width());
+        let mut sizes = Vec::new();
+        crate::widgets::test_util::for_each_text(&out, &mut |t| {
+            sizes.push(t.galley.job.sections[0].format.font_id.size);
+        });
+        assert_eq!(sizes, [worker_ui::theme::TEXT_SMALL; 2]);
+    }
+
+    /// ICN-1: the icon sizes of this module are the crate's four.
+    #[test]
+    fn icon_sizes_are_the_crate_sizes() {
+        let ctx = test_ctx();
+        let out = run_frame(&ctx, |ui| {
+            empty_state_icon(ui, icons::Icon::Inbox, "Nothing", Some("Hint"));
+            icons::button(
+                ui,
+                icons::ButtonKind::Default,
+                Some(icons::Icon::Play),
+                "Go",
+                true,
+            );
+            icons::icon_button(ui, icons::Icon::Copy, "Copy", false);
+            icons::icon_button_md(ui, icons::Icon::Copy, "Copy", false);
+        });
+        let sizes = icon_sizes(&out);
+        assert_eq!(sizes.len(), 4, "{sizes:?}");
+        for size in sizes {
+            assert!(worker_ui::icons::ICON_SIZES.contains(&size), "{size}");
+        }
+        assert_crate_text_sizes(&out, "empty state and buttons");
+    }
+}
+
+/// BTN-4: a disabled button says why, on hover. `reason` is `None` while the button is enabled
+/// (or when its own label already says it, e.g. "Connecting").
+pub fn why_disabled(resp: Response, reason: Option<&str>) -> Response {
+    match reason {
+        Some(r) if !resp.enabled() => resp.on_disabled_hover_text(r),
+        _ => resp,
+    }
+}
+
+/// Why an editor's Save is disabled: errors first, then nothing to save, then a save running.
+pub fn save_blocked(dirty: bool, errors: usize, saving: bool) -> Option<String> {
+    if errors > 0 {
+        Some(crate::i18n::t("common.blocked_fixErrors").into_owned())
+    } else if !dirty {
+        Some(crate::i18n::t("common.blocked_noChanges").into_owned())
+    } else if saving {
+        Some(crate::i18n::t("common.blocked_busy").into_owned())
+    } else {
+        None
+    }
+}
+
+/// Why Revert is disabled.
+pub fn revert_blocked(dirty: bool) -> Option<String> {
+    (!dirty).then(|| crate::i18n::t("common.blocked_noChanges").into_owned())
 }

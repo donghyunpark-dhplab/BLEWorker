@@ -112,12 +112,8 @@ pub fn show(
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 10.0;
             ui.add(
-                egui::Label::new(
-                    RichText::new(t("peripheral.responders.intro"))
-                        .size(12.0)
-                        .color(p.fg_muted),
-                )
-                .wrap(),
+                egui::Label::new(RichText::new(t("peripheral.responders.intro")).color(p.fg_muted))
+                    .wrap(),
             );
             if d.responders.is_empty() {
                 super::compact_empty(
@@ -148,7 +144,7 @@ pub fn show(
                                     t("peripheral.responders.rule"),
                                     i + 1
                                 ))
-                                .size(11.0)
+                                .small()
                                 .strong()
                                 .color(p.fg_muted),
                             );
@@ -264,12 +260,16 @@ pub fn show(
                                 ed::issue_text(ui, at("fixed"), describe);
                             });
                             ed::labeled(ui, &t("peripheral.responders.delay"), None, |ui| {
-                                ed::int_field(
-                                    ui,
-                                    ("peri_delay", &id, i),
-                                    &mut r.delay_ms,
-                                    FieldStyle::default().width(90.0).invalid(bad("delayMs")),
-                                );
+                                // FRM-3: the unit after the field, not in the label.
+                                ui.horizontal(|ui| {
+                                    ed::int_field(
+                                        ui,
+                                        ("peri_delay", &id, i),
+                                        &mut r.delay_ms,
+                                        FieldStyle::default().width(90.0).invalid(bad("delayMs")),
+                                    );
+                                    ui.weak(t("common.unit_ms"));
+                                });
                                 ed::issue_text(ui, at("delayMs"), describe);
                             });
                         });
@@ -317,7 +317,7 @@ fn tester_box(ui: &mut Ui, p: &Palette, tester: &mut TesterState) {
             ui.set_width(ui.available_width());
             ui.label(
                 RichText::new(t("peripheral.responders.tester"))
-                    .size(11.0)
+                    .small()
                     .strong()
                     .color(p.fg_muted),
             );
@@ -348,7 +348,7 @@ fn tester_box(ui: &mut Ui, p: &Palette, tester: &mut TesterState) {
                     ui.add_space(18.0);
                     match test_result(&tester.pattern, &tester.value) {
                         None => {
-                            ui.label(RichText::new("—").color(p.fg_faint));
+                            ui.label(RichText::new("–").color(p.fg_faint));
                         }
                         Some(true) => {
                             ui.label(

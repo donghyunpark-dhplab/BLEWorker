@@ -57,12 +57,12 @@ pub fn show(ui: &mut Ui, p: &Palette, d: &mut ProfileDraft, issues: &[Issue]) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 24.0;
                 ui.scope(|ui| {
-                    ed::toggle(ui, &mut d.connectable, &t("peripheral.gatt.connectable"));
+                    ui.checkbox(&mut d.connectable, t("peripheral.gatt.connectable"));
                 })
                 .response
                 .on_hover_text(t("peripheral.gatt.connectableHint"));
                 ui.scope(|ui| {
-                    ed::toggle(ui, &mut d.discoverable, &t("peripheral.gatt.discoverable"));
+                    ui.checkbox(&mut d.discoverable, t("peripheral.gatt.discoverable"));
                 })
                 .response
                 .on_hover_text(t("peripheral.gatt.discoverableHint"));
@@ -126,7 +126,6 @@ fn service_panel(
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format!("{} {}", t("peripheral.gatt.service"), si + 1))
-                            .size(12.0)
                             .strong()
                             .color(p.fg_muted),
                     );
@@ -251,7 +250,7 @@ fn chars_list(ui: &mut Ui, p: &Palette, d: &mut ProfileDraft, si: usize, issues:
                     });
                     ed::labeled(ui, &t("peripheral.gatt.properties"), None, |ui| {
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.spacing_mut().item_spacing.x = 12.0;
                             for prop in PERIPHERAL_PROPERTIES {
                                 let on = c.properties.contains(&prop);
                                 if ed::toggle_chip(ui, on, property_label(prop), None).clicked() {

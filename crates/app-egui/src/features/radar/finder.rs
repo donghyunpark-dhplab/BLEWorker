@@ -8,16 +8,21 @@
 
 use std::time::Duration;
 
-use eframe::egui::{self, Align, Color32, CornerRadius, Layout, RichText, Stroke, Ui, pos2, vec2};
+use eframe::egui::{
+    self, Align, Color32, CornerRadius, FontId, Layout, RichText, Stroke, TextStyle, Ui, pos2, vec2,
+};
 use egui_plot::{AxisHints, GridInput, GridMark, HLine, Line, LineStyle, Plot, PlotPoints, Points};
+use worker_ui::icons::{ICON_LARGE, ICON_MEDIUM, ICON_XLARGE};
+use worker_ui::toolbar::{Block, toolbar as bar};
 
 use super::audio::Beeper;
 use crate::bridge::Bridge;
+use crate::features::scan::CONTROL_GROUPS;
 use crate::features::scan::ScanPage;
-use crate::features::scan::bits::{badge, manufacturer_source_text, mono, rssi_color};
+use crate::features::scan::bits::{badge, manufacturer_source_text, rssi_color};
 use crate::i18n::{t, t_with};
 use crate::model::Model;
-use crate::model::fmt::{format_age, now_ms};
+use crate::model::fmt::{format_age, format_seconds, now_ms};
 use crate::model::radar::finder::{
     FINDER_CHART_MS, FinderSnapshot, FinderTracker, FinderTrend, FinderVolume, SIGNAL_LOST_MS,
     TrendWindow, bar_fraction, beep_params, format_rate,
@@ -160,7 +165,6 @@ impl FinderView {
                                             ui.spacing_mut().item_spacing.y = 2.0;
                                             ui.label(
                                                 RichText::new(t("radar.finder.title"))
-                                                    .size(12.0)
                                                     .strong()
                                                     .color(p.fg_faint),
                                             );
@@ -174,7 +178,7 @@ impl FinderView {
                                             ui.add(
                                                 egui::Label::new(
                                                     RichText::new(name)
-                                                        .size(24.0)
+                                                        .size(worker_ui::theme::TEXT_HEADING)
                                                         .strong()
                                                         .color(color),
                                                 )
@@ -183,7 +187,7 @@ impl FinderView {
                                             ui.add(
                                                 egui::Label::new(
                                                     RichText::new(address)
-                                                        .font(mono(14.0))
+                                                        .monospace()
                                                         .color(p.fg_muted),
                                                 )
                                                 .selectable(true),
@@ -194,7 +198,7 @@ impl FinderView {
                                                     ui.spacing_mut().item_spacing.x = 8.0;
                                                     if !model.scan.raw_advertising {
                                                         // connectability unknown (BlueZ)
-                                                        badge(ui, "—", p.fg_faint);
+                                                        badge(ui, "–", p.fg_faint);
                                                     } else if d.connectable {
                                                         badge(
                                                             ui,
@@ -226,14 +230,9 @@ impl FinderView {
                                                         &[("age", &age)],
                                                     );
                                                     let rt = if lost {
-                                                        RichText::new(text)
-                                                            .size(13.0)
-                                                            .strong()
-                                                            .color(p.err)
+                                                        RichText::new(text).strong().color(p.err)
                                                     } else {
-                                                        RichText::new(text)
-                                                            .size(13.0)
-                                                            .color(p.fg_muted)
+                                                        RichText::new(text).color(p.fg_muted)
                                                     };
                                                     ui.label(rt);
                                                 },
@@ -246,7 +245,7 @@ impl FinderView {
                                 if !model.scan.running {
                                     banner(ui, p.warn, |ui| {
                                         ui.horizontal(|ui| {
-                                            glyph(ui, Icon::Info, 18.0, p.warn);
+                                            glyph(ui, Icon::Info, ICON_LARGE, p.warn);
                                             ui.vertical(|ui| {
                                                 ui.label(
                                                     RichText::new(t("radar.finder.notScanning"))
@@ -257,7 +256,6 @@ impl FinderView {
                                                     RichText::new(t(
                                                         "radar.finder.notScanningHint",
                                                     ))
-                                                    .size(13.0)
                                                     .color(p.fg_muted),
                                                 );
                                             });
@@ -307,7 +305,6 @@ impl FinderView {
                                             );
                                             ui.label(
                                                 RichText::new(t("radar.finder.goneHint"))
-                                                    .size(13.0)
                                                     .color(p.fg_muted),
                                             );
                                         });
@@ -320,11 +317,11 @@ impl FinderView {
                                         .show(ui, |ui| {
                                             ui.set_width(ui.available_width());
                                             ui.horizontal(|ui| {
-                                                glyph(ui, Icon::BluetoothOff, 28.0, p.err);
+                                                glyph(ui, Icon::BluetoothOff, ICON_XLARGE, p.err);
                                                 ui.vertical(|ui| {
                                                     ui.label(
                                                         RichText::new(t("radar.finder.lost"))
-                                                            .size(20.0)
+                                                            .size(worker_ui::theme::TEXT_HEADING)
                                                             .strong()
                                                             .color(p.err),
                                                     );
@@ -334,7 +331,6 @@ impl FinderView {
                                                             "radar.finder.lostHint",
                                                             &[("sec", &sec)],
                                                         ))
-                                                        .size(13.0)
                                                         .color(p.fg_muted),
                                                     );
                                                 });
@@ -357,23 +353,22 @@ impl FinderView {
                                         ui.set_min_height(118.0);
                                         ui.label(
                                             RichText::new(t("radar.finder.signal"))
-                                                .size(13.0)
                                                 .strong()
                                                 .color(p.fg_muted),
                                         );
                                         ui.horizontal(|ui| {
                                             let v = rssi.map_or_else(
-                                                || "—".to_owned(),
+                                                || "–".to_owned(),
                                                 |r| format!("{}", js_round(r)),
                                             );
                                             ui.label(
                                                 RichText::new(v)
-                                                    .font(mono(56.0))
+                                                    .font(display_mono(crate::theme::TEXT_DISPLAY))
                                                     .color(p.fg.gamma_multiply(dim)),
                                             );
                                             ui.label(
                                                 RichText::new("dBm")
-                                                    .size(20.0)
+                                                    .size(worker_ui::theme::TEXT_HEADING)
                                                     .color(p.fg_muted.gamma_multiply(dim)),
                                             );
                                         });
@@ -383,7 +378,7 @@ impl FinderView {
                                                     "radar.finder.rawNow",
                                                     &[("rssi", &d.rssi.to_string())],
                                                 ))
-                                                .font(mono(13.0))
+                                                .monospace()
                                                 .color(p.fg_faint.gamma_multiply(dim)),
                                             );
                                         }
@@ -404,7 +399,6 @@ impl FinderView {
                                             ui.set_min_height(118.0);
                                             ui.label(
                                                 RichText::new(t("radar.finder.trend"))
-                                                    .size(13.0)
                                                     .strong()
                                                     .color(p.fg_muted),
                                             )
@@ -418,7 +412,7 @@ impl FinderView {
                                                 } else {
                                                     trend_glyph(snap.trend)
                                                 };
-                                                glyph(ui, g, 44.0, tone);
+                                                glyph(ui, g, ICON_XLARGE, tone);
                                                 let label = if lost {
                                                     t("radar.finder.lost")
                                                 } else {
@@ -426,7 +420,7 @@ impl FinderView {
                                                 };
                                                 ui.label(
                                                     RichText::new(label)
-                                                        .size(28.0)
+                                                        .size(crate::theme::TEXT_DISPLAY_SECONDARY)
                                                         .strong()
                                                         .color(tone),
                                                 );
@@ -438,7 +432,7 @@ impl FinderView {
                                                     "radar.finder.rate",
                                                     &[("rate", &rate)],
                                                 ))
-                                                .font(mono(15.0))
+                                                .monospace()
                                                 .color(tone),
                                             );
                                             let hint =
@@ -452,9 +446,7 @@ impl FinderView {
                                                 };
                                             ui.add(
                                                 egui::Label::new(
-                                                    RichText::new(hint)
-                                                        .size(12.0)
-                                                        .color(p.fg_muted),
+                                                    RichText::new(hint).color(p.fg_muted),
                                                 )
                                                 .wrap(),
                                             );
@@ -464,19 +456,19 @@ impl FinderView {
                                         ui.set_min_height(118.0);
                                         ui.label(
                                             RichText::new(t("radar.finder.distance"))
-                                                .size(13.0)
                                                 .strong()
                                                 .color(p.fg_muted),
                                         );
                                         ui.label(
                                             RichText::new(format!("≈ {}", format_distance(dist)))
-                                                .font(mono(36.0))
+                                                .font(display_mono(
+                                                    crate::theme::TEXT_DISPLAY_SECONDARY,
+                                                ))
                                                 .color(p.fg.gamma_multiply(dim)),
                                         );
                                         ui.add(
                                             egui::Label::new(
                                                 RichText::new(t("radar.finder.distanceNote"))
-                                                    .size(12.0)
                                                     .color(p.fg_muted),
                                             )
                                             .wrap(),
@@ -508,7 +500,6 @@ impl FinderView {
                                     ui.horizontal(|ui| {
                                         ui.label(
                                             RichText::new(t("radar.finder.signal"))
-                                                .size(13.0)
                                                 .strong()
                                                 .color(p.fg_muted),
                                         );
@@ -533,7 +524,6 @@ impl FinderView {
                                                             "radar.finder.peakValue",
                                                             &[("rssi", &js_round(pk).to_string())],
                                                         ))
-                                                        .size(13.0)
                                                         .color(p.fg_muted),
                                                     )
                                                     .on_hover_text(t("radar.finder.peakHint"));
@@ -549,7 +539,6 @@ impl FinderView {
                                 card(ui, p, None, |ui| {
                                     ui.label(
                                         RichText::new(t("radar.finder.chart"))
-                                            .size(13.0)
                                             .strong()
                                             .color(p.fg_muted),
                                     );
@@ -566,12 +555,11 @@ impl FinderView {
                                     .show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         ui.horizontal_top(|ui| {
-                                            glyph(ui, Icon::Info, 18.0, p.info);
+                                            glyph(ui, Icon::Info, ICON_LARGE, p.info);
                                             ui.vertical(|ui| {
                                                 ui.add(
                                                     egui::Label::new(
                                                         RichText::new(t("radar.finder.note"))
-                                                            .size(13.0)
                                                             .strong()
                                                             .color(p.fg),
                                                     )
@@ -580,7 +568,6 @@ impl FinderView {
                                                 ui.add(
                                                     egui::Label::new(
                                                         RichText::new(t("radar.finder.tips"))
-                                                            .size(13.0)
                                                             .color(p.fg_muted),
                                                     )
                                                     .wrap(),
@@ -613,84 +600,88 @@ impl FinderView {
     }
 }
 
-/// Toolbar shown instead of the radar toolbar while the finder is open (`FinderToolbar`).
-pub fn toolbar_items(
-    ui: &mut Ui,
-    p: &Palette,
-    bridge: &Bridge,
-    model: &mut Model,
-    scan: &mut ScanPage,
-) {
-    if icons::button(
-        ui,
-        ButtonKind::Default,
-        Some(Icon::ArrowLeft),
-        &t("radar.finder.back"),
-        true,
-    )
-    .clicked()
-    {
-        model.radar.close_finder();
-    }
-    separator(ui, p);
-    scan.controls(ui, p, bridge, model);
-    separator(ui, p);
-    ui.label(
-        RichText::new(t("radar.finder.window"))
-            .size(12.0)
-            .color(p.fg_muted),
-    )
-    .on_hover_text(t("radar.finder.windowHint"));
-    let cur = model.radar.prefs.finder_window;
-    egui::ComboBox::from_id_salt("radar_finder_window")
-        .selected_text(RichText::new(t(cur.label_key())).size(12.0))
-        .show_ui(ui, |ui| {
-            for w in TrendWindow::ALL {
-                if ui.selectable_label(w == cur, t(w.label_key())).clicked() {
-                    model.radar.prefs.finder_window = w;
-                }
-            }
-        })
-        .response
-        .on_hover_text(t("radar.finder.windowHint"));
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let audio = model.radar.prefs.finder_audio;
-        let vol = model.radar.prefs.finder_volume;
-        ui.add_enabled_ui(audio, |ui| {
-            egui::ComboBox::from_id_salt("radar_finder_volume")
-                .selected_text(RichText::new(t(vol.label_key())).size(12.0))
-                .show_ui(ui, |ui| {
-                    for v in FinderVolume::ALL {
-                        if ui.selectable_label(v == vol, t(v.label_key())).clicked() {
-                            model.radar.prefs.finder_volume = v;
-                        }
-                    }
-                });
-        });
-        ui.label(
-            RichText::new(t("radar.finder.volume"))
-                .size(12.0)
-                .color(p.fg_muted),
-        );
-        ui.add_space(8.0);
-        let mut on = audio;
-        // Right-to-left: the toggle first, then its Volume2 / VolumeX icon to the left of it.
-        if ui
-            .checkbox(&mut on, RichText::new(t("radar.finder.sound")).size(12.0))
-            .on_hover_text(t("radar.finder.soundHint"))
-            .changed()
-        {
-            model.radar.set_finder_audio(on);
-        }
-        let icon = if audio { Icon::Volume2 } else { Icon::VolumeX };
-        icons::show(ui, icon, 14.0, p.fg_muted);
-    });
+/// Monospace font of the two display sizes (U-28), the one place the finder takes a size by
+/// number.
+fn display_mono(size: f32) -> FontId {
+    FontId::monospace(size)
 }
 
-pub fn separator(ui: &mut Ui, p: &Palette) {
-    let (r, _) = ui.allocate_exact_size(vec2(1.0, 20.0), egui::Sense::hover());
-    ui.painter()
-        .vline(r.center().x, r.y_range(), Stroke::new(1.0, p.line));
+/// Toolbar shown instead of the radar toolbar while the finder is open (`FinderToolbar`): back,
+/// the scan controls and the trend window on the left; the sound check box and the volume on the
+/// right. The groups wrap in a narrow window (SPC-1).
+pub fn toolbar(ui: &mut Ui, p: &Palette, bridge: &Bridge, model: &mut Model, scan: &mut ScanPage) {
+    // Back, then the scan controls (the first of them after a separator), then the window.
+    let mut left = vec![false, true];
+    left.extend(vec![false; CONTROL_GROUPS - 1]);
+    left.push(true);
+    let window = left.len() - 1;
+    bar(
+        ui,
+        "finder_toolbar",
+        &left,
+        &[false, false],
+        |ui, block, i| match (block, i) {
+            (Block::Left, 0) => {
+                if icons::button(
+                    ui,
+                    ButtonKind::Default,
+                    Some(Icon::ArrowLeft),
+                    &t("radar.finder.back"),
+                    true,
+                )
+                .clicked()
+                {
+                    model.radar.close_finder();
+                }
+            }
+            (Block::Left, i) if i < window => scan.control_group(ui, p, bridge, model, i - 1),
+            (Block::Left, _) => {
+                ui.label(RichText::new(t("radar.finder.window")).color(p.fg_muted))
+                    .on_hover_text(t("radar.finder.windowHint"));
+                let cur = model.radar.prefs.finder_window;
+                egui::ComboBox::from_id_salt("radar_finder_window")
+                    .selected_text(t(cur.label_key()))
+                    .show_ui(ui, |ui| {
+                        for w in TrendWindow::ALL {
+                            if ui.selectable_label(w == cur, t(w.label_key())).clicked() {
+                                model.radar.prefs.finder_window = w;
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(t("radar.finder.windowHint"));
+            }
+            (Block::Right, 0) => {
+                let audio = model.radar.prefs.finder_audio;
+                let icon = if audio { Icon::Volume2 } else { Icon::VolumeX };
+                icons::show(ui, icon, ICON_MEDIUM, p.fg_muted);
+                let mut on = audio;
+                if ui
+                    .checkbox(&mut on, t("radar.finder.sound"))
+                    .on_hover_text(t("radar.finder.soundHint"))
+                    .changed()
+                {
+                    model.radar.set_finder_audio(on);
+                }
+            }
+            (Block::Right, _) => {
+                let audio = model.radar.prefs.finder_audio;
+                let vol = model.radar.prefs.finder_volume;
+                ui.label(RichText::new(t("radar.finder.volume")).color(p.fg_muted));
+                ui.add_enabled_ui(audio, |ui| {
+                    egui::ComboBox::from_id_salt("radar_finder_volume")
+                        .selected_text(t(vol.label_key()))
+                        .show_ui(ui, |ui| {
+                            for v in FinderVolume::ALL {
+                                if ui.selectable_label(v == vol, t(v.label_key())).clicked() {
+                                    model.radar.prefs.finder_volume = v;
+                                }
+                            }
+                        });
+                });
+            }
+        },
+    );
 }
 
 /// JavaScript `Math.round`.
@@ -698,11 +689,11 @@ fn js_round(x: f64) -> i64 {
     (x + 0.5).floor() as i64
 }
 
-/// "1.4 s" below a minute, then the compact age.
+/// "1.4 s" (Korean: the Korean unit) below a minute, then the compact age.
 fn freshness(last_seen: f64, now: f64) -> String {
     let ms = (now - last_seen).max(0.0);
     if ms < 60_000.0 {
-        format!("{:.1} s", ms / 1000.0)
+        format_seconds(ms / 1000.0, 1)
     } else {
         format_age(last_seen, now)
     }
@@ -765,17 +756,17 @@ fn banner(ui: &mut Ui, color: Color32, body: impl FnOnce(&mut Ui)) {
 
 /// Manufacturer label (`ManufacturerLabel`): inferred vendors in italics with a marker.
 fn manufacturer(ui: &mut Ui, p: &Palette, m: &str, src: ManufacturerSource) {
-    let mut text = RichText::new(m).size(13.0).color(p.fg_muted);
+    let mut text = RichText::new(m).color(p.fg_muted);
     if src.is_inferred() {
         text = text.italics();
     } else if matches!(src, ManufacturerSource::CompanyId { known: false, .. }) {
-        text = text.font(mono(13.0));
+        text = text.monospace();
     }
     ui.label(text).on_hover_text(manufacturer_source_text(src));
     if src.is_inferred() {
         ui.label(
             RichText::new(t("scan.mfg.inferredShort"))
-                .size(11.0)
+                .small()
                 .color(p.fg_faint),
         );
     }
@@ -815,7 +806,7 @@ fn signal_bar(ui: &mut Ui, p: &Palette, rssi: Option<f64>, peak: Option<f64>, di
         let x = x_of(pk);
         let label = painter.layout_no_wrap(
             t("radar.finder.peak").into_owned(),
-            egui::FontId::proportional(10.5),
+            TextStyle::Small.resolve(ui.style()),
             p.bg,
         );
         let lw = label.size().x + 8.0;
@@ -850,7 +841,7 @@ fn signal_bar(ui: &mut Ui, p: &Palette, rssi: Option<f64>, peak: Option<f64>, di
             pos2(x_of(*v), ty),
             anchor,
             format!("{v}"),
-            mono(11.0),
+            TextStyle::Monospace.resolve(ui.style()),
             p.fg_faint,
         );
     }
@@ -889,7 +880,7 @@ fn chart(ui: &mut Ui, p: &Palette, snap: &FinderSnapshot, opacity: f32) {
     let (y0, y1) = y_range(lo, hi);
     let raw: Vec<[f64; 2]> = s.x.iter().zip(&s.raw).map(|(&x, &y)| [x, y]).collect();
     let smooth: Vec<[f64; 2]> = s.x.iter().zip(&s.smooth).map(|(&x, &y)| [x, y]).collect();
-    let font = egui::FontId::proportional(11.0);
+    let font = TextStyle::Small.resolve(ui.style());
     let x_axis = AxisHints::new_x()
         .formatter(|m: GridMark, _r| {
             t_with(
@@ -971,20 +962,12 @@ fn chart(ui: &mut Ui, p: &Palette, snap: &FinderSnapshot, opacity: f32) {
         ui.spacing_mut().item_spacing.x = 6.0;
         let (r, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
         ui.painter().circle_filled(r.center(), 4.0, p.info);
-        ui.label(
-            RichText::new(t("scan.detail.chartRaw"))
-                .size(12.0)
-                .color(p.fg_muted),
-        );
+        ui.label(RichText::new(t("scan.detail.chartRaw")).color(p.fg_muted));
         ui.add_space(10.0);
         let (r, _) = ui.allocate_exact_size(vec2(16.0, 8.0), egui::Sense::hover());
         ui.painter()
             .hline(r.x_range(), r.center().y, Stroke::new(2.0, p.accent));
-        ui.label(
-            RichText::new(t("scan.detail.chartSmooth"))
-                .size(12.0)
-                .color(p.fg_muted),
-        );
+        ui.label(RichText::new(t("scan.detail.chartSmooth")).color(p.fg_muted));
         if let Some(pk) = snap.peak {
             ui.add_space(10.0);
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 8.0), egui::Sense::hover());
@@ -999,7 +982,6 @@ fn chart(ui: &mut Ui, p: &Palette, snap: &FinderSnapshot, opacity: f32) {
                     "radar.finder.peakValue",
                     &[("rssi", &js_round(pk).to_string())],
                 ))
-                .size(12.0)
                 .color(p.fg_muted),
             );
         }

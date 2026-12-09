@@ -9,8 +9,8 @@
 //! (e.g. 1.5) cannot be reproduced with a font.
 
 use eframe::egui::{
-    self, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Response, Sense, Stroke,
-    Ui, emath::GuiRounding, pos2, vec2,
+    self, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Response, Sense, Ui,
+    emath::GuiRounding, vec2,
 };
 
 use crate::theme;
@@ -23,18 +23,20 @@ mod lucide;
 
 pub use lucide::Icon;
 
-/// Icon sizes in points.
+/// Icon sizes in points: the four sizes of WorkerUI (ICN-1, `worker_ui::icons::ICON_SIZES`).
 pub mod size {
-    /// Navigation rail: 18.
-    pub const NAV: f32 = 18.0;
-    /// Empty state: 28.
-    pub const EMPTY_STATE: f32 = 28.0;
-    /// Small `Button` / `IconButton` (`size="sm"`): 13.
-    pub const SM: f32 = 13.0;
-    /// Medium `Button` (`size="md"`): 14.
-    pub const BUTTON_MD: f32 = 14.0;
-    /// `IconButton`, `size="md"`: 15.
-    pub const ICON_BUTTON_MD: f32 = 15.0;
+    use worker_ui::icons::{ICON_LARGE, ICON_MEDIUM, ICON_SMALL, ICON_XLARGE};
+
+    /// Navigation rail: large.
+    pub const NAV: f32 = ICON_LARGE;
+    /// Empty state: extra large.
+    pub const EMPTY_STATE: f32 = ICON_XLARGE;
+    /// Small `Button` / `IconButton` (`size="sm"`): small.
+    pub const SM: f32 = ICON_SMALL;
+    /// Medium `Button` (`size="md"`): medium.
+    pub const BUTTON_MD: f32 = ICON_MEDIUM;
+    /// `IconButton`, `size="md"`: medium.
+    pub const ICON_BUTTON_MD: f32 = ICON_MEDIUM;
 }
 
 /// Font of the icon glyphs at `size` points.
@@ -228,12 +230,14 @@ fn icon_button_sized(
 pub enum ButtonKind {
     Default,
     Primary,
-    Danger,
     Ghost,
 }
 
-/// Small button with an optional leading icon and text (`Button size="sm" icon=…`). Pass
-/// `Icon::LoaderCircle` for the `loading` look (it spins).
+/// A button with an optional leading icon and text, drawn by the crate's parts (GEN-1): the
+/// primary kind is `worker_ui::widgets::primary_button`; the others are an egui button with the
+/// crate's `icon_label` (as the toolbars of the other products), framed or not. A disabled button
+/// is faded by egui. `Icon::LoaderCircle` is drawn still (a spinning icon is a WorkerUI 0.3.x
+/// candidate).
 pub fn button(
     ui: &mut Ui,
     kind: ButtonKind,
@@ -241,64 +245,31 @@ pub fn button(
     text: &str,
     enabled: bool,
 ) -> Response {
-    let p = theme::current(ui.ctx());
-    let (fill, fg, stroke) = match kind {
-        ButtonKind::Default => (p.surface_3, p.fg, Stroke::new(1.0, p.line_strong)),
-        ButtonKind::Primary => (p.accent, p.accent_fg, Stroke::NONE),
-        ButtonKind::Danger => (p.err, Color32::WHITE, Stroke::NONE),
-        ButtonKind::Ghost => (Color32::TRANSPARENT, p.fg_muted, Stroke::NONE),
+    use worker_ui::icons::{ICON_SMALL, icon_label};
+    let label: egui::WidgetText = match icon {
+        Some(icon) => icon_label(ui, icon, ICON_SMALL, text).into(),
+        None => text.into(),
     };
-    let fg = if enabled { fg } else { fg.gamma_multiply(0.45) };
-    let font = egui::FontId::proportional(12.0);
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    // `Button size="sm"`: 13 px icon, `gap-1` (4 px) before the text.
-    let icon_w = if icon.is_some() { size::SM + 4.0 } else { 0.0 };
-    let w = 8.0 + icon_w + galley.size().x + 8.0;
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 22.0), sense);
-    if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        let hovered = enabled && resp.hovered();
-        let fill = match (kind, hovered) {
-            (ButtonKind::Ghost, true) | (ButtonKind::Default, true) => p.line_strong,
-            (_, true) => fill.gamma_multiply(0.85),
-            _ => fill,
-        };
-        painter.rect(
-            rect,
-            CornerRadius::same(3),
-            fill,
-            stroke,
-            egui::StrokeKind::Inside,
-        );
-        let mut x = rect.left() + 8.0;
-        if let Some(icon) = icon {
-            // `Button loading`: a `LoaderCircle` in the icon's place spins.
-            let angle = if icon == Icon::LoaderCircle {
-                spin(ui.ctx())
-            } else {
-                0.0
-            };
-            paint_rotated(
-                painter,
-                pos2(x + size::SM / 2.0, rect.center().y),
-                size::SM,
-                icon,
-                fg,
-                angle,
-            );
-            x += icon_w;
+    let resp = match kind {
+        ButtonKind::Primary => {
+            ui.add_enabled_ui(enabled, |ui| {
+                worker_ui::widgets::primary_button(ui, None, label)
+            })
+            .inner
         }
-        painter.galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, fg);
-    }
+        ButtonKind::Default => ui.add_enabled(enabled, egui::Button::new(label)),
+        ButtonKind::Ghost => ui.add_enabled(enabled, egui::Button::new(label).frame(false)),
+    };
     if enabled {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
         resp
+    }
+}
+
+impl worker_ui::icons::IconGlyph for Icon {
+    fn glyph(self) -> char {
+        self.char()
     }
 }
 

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use ble_core::types::{GattCharacteristic, GattService, SubscribeMode};
 use eframe::egui::{
-    self, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2,
+    self, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, TextStyle, Ui, pos2, vec2,
 };
 
 use crate::i18n::t;
@@ -15,8 +15,10 @@ use crate::model::fmt::{format_handle, format_hex};
 use crate::names::{GattNameKind, short_uuid, uuid_secondary_vendor};
 use crate::theme::Palette;
 use crate::widgets::icons::{self, Icon};
+use worker_ui::icons::ICON_SMALL;
+use worker_ui::table::paint_selected_row;
 
-use super::{Action, uuid_name};
+use super::{Action, unnamed, uuid_name};
 
 const SERVICE_H: f32 = 26.0;
 const CHAR_H: f32 = 38.0;
@@ -57,6 +59,25 @@ pub(super) fn show(
         });
 }
 
+/// The crate text steps the rows are drawn with (TXT-1): chips and secondary text small, names in the
+/// body step, ids and values in the monospace step.
+struct Fonts {
+    small: FontId,
+    body: FontId,
+    mono: FontId,
+}
+
+impl Fonts {
+    fn of(ui: &Ui) -> Self {
+        let style = ui.style();
+        Fonts {
+            small: TextStyle::Small.resolve(style),
+            body: TextStyle::Body.resolve(style),
+            mono: TextStyle::Monospace.resolve(style),
+        }
+    }
+}
+
 fn text(
     painter: &egui::Painter,
     pos: Pos2,
@@ -75,6 +96,7 @@ fn text(
 }
 
 fn service_row(ui: &mut Ui, p: &Palette, s: &GattService, open: bool) -> egui::Response {
+    let f = Fonts::of(ui);
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, SERVICE_H), Sense::click());
     let name = uuid_name(&s.uuid, GattNameKind::Service);
@@ -101,7 +123,7 @@ fn service_row(ui: &mut Ui, p: &Palette, s: &GattService, open: bool) -> egui::R
         icons::paint_at(
             painter,
             pos2(rect.left() + 13.0, cy),
-            14.0,
+            ICON_SMALL,
             chevron,
             p.fg_muted,
         );
@@ -110,29 +132,31 @@ fn service_row(ui: &mut Ui, p: &Palette, s: &GattService, open: bool) -> egui::R
             pos2(rect.right() - 8.0, cy),
             egui::Align2::RIGHT_CENTER,
             &format_handle(s.handle),
-            FontId::monospace(10.5),
+            f.mono.clone(),
             p.fg_faint,
             80.0,
         );
         let label = name
             .clone()
-            .unwrap_or_else(|| t("gatt.unknownService").into_owned());
+            .unwrap_or_else(|| unnamed(&s.uuid, GattNameKind::Service));
         let avail = handle.left() - rect.left() - 30.0;
         let n = text(
             painter,
             pos2(rect.left() + 24.0, cy),
             egui::Align2::LEFT_CENTER,
             &label,
-            FontId::proportional(12.5),
+            f.body.clone(),
             p.fg,
             avail * 0.6,
         );
+        // An unnamed standard UUID (N5): the number starts where the name would.
+        let gap = if label.is_empty() { 0.0 } else { 8.0 };
         text(
             painter,
-            pos2(n.right() + 8.0, cy),
+            pos2(n.right() + gap, cy),
             egui::Align2::LEFT_CENTER,
             &short_uuid(&s.uuid),
-            FontId::monospace(10.5),
+            f.mono.clone(),
             p.fg_faint,
             handle.left() - n.right() - 16.0,
         );
@@ -155,10 +179,11 @@ fn char_rows(
     selected: bool,
     actions: &mut Vec<Action>,
 ) {
+    let f = Fonts::of(ui);
     let rt = conn.runtime(address, c.handle);
     let name = uuid_name(&c.uuid, GattNameKind::Characteristic)
         .or_else(|| c.user_description.clone())
-        .unwrap_or_else(|| t("gatt.unknownCharacteristic").into_owned());
+        .unwrap_or_else(|| unnamed(&c.uuid, GattNameKind::Characteristic));
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, CHAR_H), Sense::click());
     if resp.clicked() {
@@ -169,12 +194,8 @@ fn char_rows(
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         if selected {
-            painter.rect_filled(rect, CornerRadius::ZERO, p.accent_soft);
-            painter.rect_filled(
-                Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
-                CornerRadius::ZERO,
-                p.accent,
-            );
+            // COL-2: the faint accent tint and the accent bar at the left.
+            paint_selected_row(ui, rect);
         } else if resp.hovered() {
             painter.rect_filled(rect, CornerRadius::ZERO, p.surface_2);
         }
@@ -186,8 +207,7 @@ fn char_rows(
         let chips: Vec<_> = sorted_properties(&c.properties).collect();
         for prop in chips.iter().rev() {
             let label = t(&prop_short_key(*prop));
-            let galley =
-                painter.layout_no_wrap(label.into_owned(), FontId::monospace(10.0), p.fg_muted);
+            let galley = painter.layout_no_wrap(label.into_owned(), f.small.clone(), p.fg_muted);
             let chip = Rect::from_min_size(
                 pos2(x - galley.size().x - 6.0, top - 7.0),
                 vec2(galley.size().x + 6.0, 14.0),
@@ -210,7 +230,7 @@ fn char_rows(
                 pos2(rect.right() - 8.0, bottom),
                 egui::Align2::RIGHT_CENTER,
                 &format_hex(v, Some(8)),
-                FontId::monospace(10.5),
+                f.mono.clone(),
                 p.rx,
                 150.0,
             );
@@ -224,7 +244,7 @@ fn char_rows(
             pos2(left, top),
             egui::Align2::LEFT_CENTER,
             &name,
-            FontId::proportional(13.0),
+            f.body.clone(),
             p.fg,
             chips_left - left - 24.0,
         );
@@ -234,7 +254,7 @@ fn char_rows(
             .filter(|m| *m != SubscribeMode::None)
         {
             let at = pos2(n.right() + 6.0 + 6.0, top);
-            icons::paint_at(painter, at, 12.0, Icon::BellRing, p.accent);
+            icons::paint_at(painter, at, ICON_SMALL, Icon::BellRing, p.accent);
             let key = match mode {
                 SubscribeMode::Indicate => "gatt.subMode.indicate",
                 _ => "gatt.subMode.notify",
@@ -247,7 +267,7 @@ fn char_rows(
             pos2(left, bottom),
             egui::Align2::LEFT_CENTER,
             &uuid,
-            FontId::monospace(10.5),
+            f.mono.clone(),
             p.fg_faint,
             (value_left - left - 70.0).max(40.0),
         );
@@ -256,7 +276,7 @@ fn char_rows(
             pos2(u.right() + 8.0, bottom),
             egui::Align2::LEFT_CENTER,
             &format_handle(c.handle),
-            FontId::monospace(10.5),
+            f.mono.clone(),
             p.fg_faint,
             60.0,
         );
@@ -303,18 +323,18 @@ fn char_rows(
             pos2(rect.right() - 8.0, cy),
             egui::Align2::RIGHT_CENTER,
             right.trim_start(),
-            FontId::monospace(10.5),
+            f.mono.clone(),
             p.fg_faint,
             120.0,
         );
         let name = uuid_name(&d.uuid, GattNameKind::Descriptor)
-            .unwrap_or_else(|| t("gatt.unknownDescriptor").into_owned());
+            .unwrap_or_else(|| unnamed(&d.uuid, GattNameKind::Descriptor));
         text(
             painter,
             pos2(rect.left() + 40.0, cy),
             egui::Align2::LEFT_CENTER,
             &name,
-            FontId::proportional(11.5),
+            f.small.clone(),
             p.fg_muted,
             r.left() - rect.left() - 48.0,
         );

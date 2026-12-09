@@ -9,7 +9,8 @@ use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
 
 use eframe::egui::{
-    Align2, Color32, CornerRadius, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2,
+    Align2, Color32, CornerRadius, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextStyle,
+    pos2, vec2,
 };
 
 use crate::model::radar::blips::{Blip, RadarClass};
@@ -24,8 +25,11 @@ const SWEEP_GLOW_MS: f64 = 1400.0;
 const AFTERGLOW_RAD: f32 = PI / 2.6;
 const MAX_LABELS: usize = 80;
 const MARGIN: f32 = 26.0;
-const FONT: f32 = 11.0;
-const SMALL_FONT: f32 = 10.0;
+
+/// The small text size (TXT-1) for what the radar paints itself.
+fn small_font(painter: &Painter) -> FontId {
+    TextStyle::Small.resolve(&painter.ctx().global_style())
+}
 
 pub fn class_color(p: &Palette, cls: RadarClass) -> Color32 {
     match cls {
@@ -170,7 +174,7 @@ impl Renderer {
                 pos2(c.x + 4.0, c.y - r - 1.0),
                 Align2::LEFT_BOTTOM,
                 format!("{m} m"),
-                FontId::proportional(SMALL_FONT),
+                small_font(painter),
                 p.fg_faint,
             );
         }
@@ -214,7 +218,7 @@ impl Renderer {
             angle_diff(sweep, prev_sweep)
         };
         let mut live: HashSet<&str> = HashSet::with_capacity(f.blips.len());
-        let font = FontId::proportional(FONT);
+        let font = small_font(painter);
         for (bi, b) in f.blips.iter().enumerate() {
             live.insert(&b.address);
             let (target_r, out_of_range) = distance_to_radius(b.distance, f.range, f64::from(r_px));
@@ -376,7 +380,7 @@ impl Renderer {
             c + vec2(0.0, 10.0),
             Align2::CENTER_TOP,
             f.me_label,
-            FontId::proportional(SMALL_FONT),
+            small_font(painter),
             p.fg_muted,
         );
         animating

@@ -16,9 +16,13 @@ use std::time::Duration;
 
 use ble_core::types::{AdapterInfo, ConnectionInfo};
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, CursorIcon, Layout, RichText, Sense, Stroke, Ui, pos2, vec2,
+    self, Color32, CornerRadius, CursorIcon, Rect, Sense, Stroke, TextStyle, Ui, pos2, vec2,
 };
 use parking_lot::Mutex;
+use worker_ui::icons::ICON_XLARGE;
+use worker_ui::status_bar::{StatusRight, status_bar, status_line};
+use worker_ui::toast::Toasts;
+use worker_ui::widgets::{StateColor, text_width};
 
 use crate::bridge::{Bridge, Pending, poll_slot};
 use crate::features::defs::DefsPage;
@@ -35,19 +39,20 @@ use crate::model::adapter::AdapterStatus;
 use crate::model::ui::{DockModel, Tab, ThemePreference};
 use crate::repaint;
 use crate::settings::{self, UiSettings};
-use crate::theme::{self, Palette, Tone};
+use crate::theme::{self, Palette};
 use crate::{toast, widgets};
 
 /// Minimum nav rail width (68 px); widened to fit the longest label.
 const NAV_MIN_WIDTH: f32 = 68.0;
-const NAV_LABEL_SIZE: f32 = 11.0;
 /// Space left and right of a nav label.
 const NAV_LABEL_PAD: f32 = 6.0;
 const NAV_ITEM_HEIGHT: f32 = 52.0;
 const NAV_HEADER_HEIGHT: f32 = 40.0;
-/// The product icon in the rail header (logical px; fits the 40 px header with room around).
-const NAV_ICON_SIZE: f32 = 24.0;
-const STATUS_HEIGHT: f32 = 22.0;
+/// The product icon in the rail header: the extra large icon size (ICN-1); fits the 40 px header
+/// with room around.
+const NAV_ICON_SIZE: f32 = ICON_XLARGE;
+/// Room above and below the status line.
+const STATUS_MARGIN: i8 = 3;
 /// Grab area at the top edge of the log dock.
 const SPLITTER_GRAB: f32 = 5.0;
 /// Settings are written once they stopped changing for this long (typing in the filter field,
@@ -103,6 +108,8 @@ pub struct App {
     peripheral_page: PeripheralPage,
     defs_page: DefsPage,
     log_dock: LogDock,
+    /// The toasts on screen (`worker_ui::toast`); `model.toasts` is the queue that feeds it.
+    toast_stack: Toasts,
 }
 
 impl App {
@@ -164,6 +171,7 @@ impl App {
             peripheral_page,
             defs_page: DefsPage::new(),
             log_dock,
+            toast_stack: Toasts::new(),
         }
     }
 
@@ -177,7 +185,7 @@ impl App {
             theme: self.theme_pref,
             tab: self.tab,
             log_dock_height: self.dock.height,
-            log_dock_collapsed: self.dock.collapsed,
+            log_dock_collapsed: self.dock.saved_choice(),
             log_capacity: self.model.log.capacity(),
             scan: self.model.scan.prefs(),
             radar: self.model.radar.prefs.clone(),
@@ -293,7 +301,7 @@ impl App {
     /// so switching the language never moves the layout and no label is cut.
     fn nav_width(&mut self, ctx: &egui::Context) -> f32 {
         *self.nav_width.get_or_insert_with(|| {
-            let font = egui::FontId::proportional(NAV_LABEL_SIZE);
+            let font = TextStyle::Small.resolve(&ctx.global_style());
             let widest = ctx.fonts_mut(|f| {
                 Locale::ALL
                     .iter()
@@ -375,7 +383,7 @@ impl App {
         // One line; the rail is sized to fit it (elided only as a safety net).
         let mut job = egui::text::LayoutJob::simple_singleline(
             label.into_owned(),
-            egui::FontId::proportional(NAV_LABEL_SIZE),
+            TextStyle::Small.resolve(ui.style()),
             color,
         );
         job.wrap = egui::text::TextWrapping::truncate_at_width(nav_width - NAV_LABEL_PAD);
@@ -408,108 +416,89 @@ impl App {
 
     // ───────────────────────────── status bar ─────────────────────────────
 
-    fn status_bar(&mut self, ui: &mut Ui, p: &Palette) {
-        let rect = ui.max_rect();
-        ui.painter().rect_filled(rect, 0.0, p.surface);
-        ui.painter()
-            .hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, p.line));
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.horizontal(|ui| {
-            ui.set_height(STATUS_HEIGHT);
-            // Adapter
-            let status = self.model.adapter.status();
-            let tone = match status {
-                AdapterStatus::Loading => Tone::Neutral,
-                AdapterStatus::Ready => Tone::Ok,
-                AdapterStatus::RadioOff => Tone::Warn,
-                AdapterStatus::Unavailable | AdapterStatus::Error => Tone::Err,
-            };
-            let title = self.model.adapter.title();
-            if widgets::status_item(
-                ui,
-                p,
-                &t("status.adapter"),
-                &t(status.label_key()),
-                Some(tone),
-                title.as_deref(),
-                true,
-            )
-            .clicked()
-            {
-                self.refresh_adapter();
-            }
-
-            // Backend + version ("BlueZ 5.85"); absent while unknown or without a backend.
-            if let Some(backend) = self.model.adapter.backend_label() {
-                widgets::status_item(
-                    ui,
-                    p,
-                    &t("status.backend"),
-                    &backend,
-                    None,
-                    Some(&t("status.backendHint")),
-                    false,
-                );
-            }
-
-            // Scan
-            if features::scan::status_item(ui, p, &self.model.scan).clicked() {
-                self.tab = Tab::Scan;
-            }
-
-            // Connections
-            if features::gatt::status_item(ui, p, &self.model.conn).clicked() {
-                self.tab = Tab::Gatt;
-            }
-
-            // Recording: red dot + file name while recording.
-            let rec = self.model.log.recording_path.as_deref();
-            let rec_value = rec
-                .and_then(|p| std::path::Path::new(p).file_name())
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| t("common.off").into_owned());
-            widgets::status_item(
-                ui,
-                p,
-                &t("status.recording"),
-                &rec_value,
-                rec.map(|_| Tone::Err),
-                rec,
-                false,
-            );
-
-            // Log count
-            let hover = t_with(
-                "log.receivedTitle",
-                &[("received", &fmt_count(self.model.log.received))],
-            );
-            if widgets::status_item(
-                ui,
-                p,
-                &t("status.logCount"),
-                &fmt_count(self.model.log.total() as u64),
-                None,
-                Some(&hover),
-                true,
-            )
-            .clicked()
-            {
-                self.dock.collapsed = false;
-            }
-
-            if self.sim {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_space(8.0);
-                    badge(ui, &t("status.mockMode"), p.warn)
-                        .on_hover_text(t("status.mockModeHint"));
-                });
+    /// The status bar (STS-1, STS-2): one `worker_ui::status_bar` line, the state dot of the
+    /// adapter and the parts joined with " · ", cut with "…" where the room ends (the whole line
+    /// is the tooltip then); in mock mode the mock word sits at the right.
+    fn status_bar(&mut self, ui: &mut Ui) {
+        let dot = match self.model.adapter.status() {
+            AdapterStatus::Loading => StateColor::Gray,
+            AdapterStatus::Ready => StateColor::Green,
+            AdapterStatus::RadioOff => StateColor::Yellow,
+            AdapterStatus::Unavailable | AdapterStatus::Error => StateColor::Red,
+        };
+        let (parts, kinds) = status_parts(&self.model);
+        let mock = self
+            .sim
+            .then(|| (t("status.mockMode"), t("status.mockModeHint")));
+        let right = mock
+            .as_ref()
+            .map(|(text, tooltip)| StatusRight { text, tooltip });
+        let title = self.model.adapter.title();
+        let sep_width = text_width(ui, worker_ui::status_bar::STATUS_SEPARATOR, TextStyle::Body);
+        let widths: Vec<f32> = parts
+            .iter()
+            .map(|part| text_width(ui, part, TextStyle::Body))
+            .collect();
+        let mut clicked = None;
+        status_bar(ui, right, |ui| {
+            let line = status_line(ui, Some(dot), &parts);
+            // The parts stay what they were before the one-line status bar (STS-1): the adapter
+            // refreshes, scan opens the scanner, connections the connection list, the log count
+            // opens the dock; each with its tooltip. A part cut off by "…" is not a target.
+            let mut x = line.rect.left();
+            for (i, kind) in kinds.iter().enumerate() {
+                let w = widths[i];
+                let right = x + w;
+                if right > line.rect.right() + 0.5 {
+                    break;
+                }
+                let tip = match kind {
+                    StatusPart::Adapter => title.clone(),
+                    StatusPart::Recording => self.model.log.recording_path.clone(),
+                    StatusPart::Log => Some(t_with(
+                        "log.receivedTitle",
+                        &[("received", &fmt_count(self.model.log.received))],
+                    )),
+                    _ => None,
+                };
+                let clickable = !matches!(kind, StatusPart::Plain | StatusPart::Recording);
+                if clickable || tip.is_some() {
+                    let rect = Rect::from_min_max(
+                        pos2(x, line.rect.top()),
+                        pos2(right, line.rect.bottom()),
+                    );
+                    let sense = if clickable {
+                        Sense::click()
+                    } else {
+                        Sense::hover()
+                    };
+                    let mut resp = ui.interact(rect, ui.scope_id().with(("status_part", i)), sense);
+                    if clickable {
+                        resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+                    }
+                    if let Some(tip) = tip {
+                        resp = resp.on_hover_text(tip);
+                    }
+                    if resp.clicked() {
+                        clicked = Some(*kind);
+                    }
+                }
+                x = right + sep_width;
             }
         });
+        match clicked {
+            Some(StatusPart::Adapter) => self.refresh_adapter(),
+            Some(StatusPart::Scan) => self.tab = Tab::Scan,
+            Some(StatusPart::Connections) => self.tab = Tab::Gatt,
+            Some(StatusPart::Log) => self.dock.open(),
+            _ => {}
+        }
     }
 
     // ───────────────────────────── log dock ─────────────────────────────
 
     fn log_dock(&mut self, ui: &mut Ui, p: &Palette, total: f32) {
+        self.dock.settle(total);
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0.0, p.surface);
         self.log_dock
@@ -611,16 +600,52 @@ impl App {
     }
 }
 
-fn badge(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
-    egui::Frame::NONE
-        .fill(color.gamma_multiply(0.12))
-        .stroke(Stroke::new(1.0, color.gamma_multiply(0.5)))
-        .corner_radius(CornerRadius::same(2))
-        .inner_margin(egui::Margin::symmetric(6, 1))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).size(11.0).color(color))
-        })
-        .response
+/// The parts of the status line: adapter, backend, scan (on or off, devices), connections,
+/// recording and the log count. Each starts with its name, no colon.
+/// What a part of the status line does when clicked (see `App::status_bar`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StatusPart {
+    Adapter,
+    Scan,
+    Connections,
+    Recording,
+    Log,
+    Plain,
+}
+
+fn status_parts(model: &Model) -> (Vec<String>, Vec<StatusPart>) {
+    let named = |key: &str, value: &str| format!("{} {value}", t(key));
+    let mut parts = vec![named(
+        "status.adapter",
+        &t(model.adapter.status().label_key()),
+    )];
+    let mut kinds = vec![StatusPart::Adapter];
+    // Backend + version ("BlueZ 5.85"); absent while unknown or without a backend.
+    if let Some(backend) = model.adapter.backend_label() {
+        parts.push(named("status.backend", &backend));
+        kinds.push(StatusPart::Plain);
+    }
+    for part in features::scan::status_parts(&model.scan) {
+        parts.push(part);
+        kinds.push(StatusPart::Scan);
+    }
+    parts.push(named("status.connections", &model.conn.summary()));
+    kinds.push(StatusPart::Connections);
+    let recording = model
+        .log
+        .recording_path
+        .as_deref()
+        .and_then(|p| std::path::Path::new(p).file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| t("common.off").into_owned());
+    parts.push(named("status.recording", &recording));
+    kinds.push(StatusPart::Recording);
+    parts.push(named(
+        "status.logCount",
+        &fmt_count(model.log.total() as u64),
+    ));
+    kinds.push(StatusPart::Log);
+    (parts, kinds)
 }
 
 impl eframe::App for App {
@@ -630,12 +655,19 @@ impl eframe::App for App {
         self.drain_and_poll(now);
         let p = theme::current(&ctx);
 
-        egui::Panel::bottom("status_bar")
-            .exact_size(STATUS_HEIGHT)
+        let status = egui::Panel::bottom("status_bar")
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| self.status_bar(ui, &p));
+            .frame(
+                egui::Frame::NONE
+                    .fill(p.surface)
+                    .inner_margin(egui::Margin::symmetric(10, STATUS_MARGIN)),
+            )
+            .show(ui, |ui| self.status_bar(ui));
+        let status_height = status.response.rect.height();
+        let line = status.response.rect;
+        ui.painter()
+            .hline(line.x_range(), line.top() + 0.5, Stroke::new(1.0, p.line));
 
         let nav_width = self.nav_width(&ctx);
         egui::Panel::left("nav_rail")
@@ -657,7 +689,12 @@ impl eframe::App for App {
             .frame(egui::Frame::NONE.fill(p.bg))
             .show(ui, |ui| self.tab_page(ui));
 
-        toast::show(&ctx, &mut self.model.toasts, STATUS_HEIGHT + 10.0);
+        toast::show(
+            &ctx,
+            &mut self.model.toasts,
+            &mut self.toast_stack,
+            status_height,
+        );
         self.log_dock.open_dialogs(&self.bridge, Some(frame));
         self.macros_page.open_dialogs(&self.bridge, Some(frame));
         self.defs_page.open_dialogs(&self.bridge, Some(frame));
@@ -665,11 +702,9 @@ impl eframe::App for App {
         self.update_repaint_policy(&ctx);
     }
 
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        // Avoid a flash of the default grey before the first frame.
-        theme::palette(crate::model::ui::ResolvedTheme::Dark)
-            .bg
-            .to_normalized_gamma_f32()
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        // The theme's own panel colour (dark or light), so nothing see-through shows another.
+        visuals.panel_fill.to_normalized_gamma_f32()
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -682,5 +717,68 @@ impl eframe::App for App {
         }
         self.bridge.shutdown(Duration::from_secs(2));
         tracing::info!("BLEWorker (egui) exiting");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widgets::test_util::{assert_crate_text_sizes, test_ctx};
+    use worker_ui::status_bar::{STATUS_SEPARATOR, join_status};
+
+    /// The status line (STS-1, STS-2): its parts are joined with " · " only, with no colon, and
+    /// a line longer than its room is cut with "…" (the whole line is then the tooltip) while the
+    /// word at the right keeps its room. The text sizes are the crate's.
+    #[test]
+    fn the_status_line_joins_with_dots_and_is_cut_with_an_ellipsis() {
+        let (parts, kinds) = status_parts(&Model::default());
+        assert_eq!(parts.len(), kinds.len(), "one action per part");
+        let line = join_status(&parts);
+        assert!(!line.contains(':'), "{line}");
+        assert_eq!(line.matches(STATUS_SEPARATOR).count(), parts.len() - 1);
+        let ctx = test_ctx();
+        let mut elided = Vec::new();
+        for width in [1400.0, 300.0] {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 40.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    let right = StatusRight {
+                        text: "Simulation mode",
+                        tooltip: "Simulated",
+                    };
+                    status_bar(ui, Some(right), |ui| {
+                        status_line(ui, Some(StateColor::Green), &parts);
+                    });
+                },
+            );
+            out.textures_delta.clear();
+            assert_crate_text_sizes(&out, "status bar");
+            let mut cut = false;
+            let mut word = false;
+            test_util_shapes(&out, &mut |t| {
+                cut |= t.galley.elided;
+                word |= t.galley.text() == "Simulation mode";
+            });
+            assert!(word, "the right word is drawn at {width}");
+            elided.push(cut);
+        }
+        assert_eq!(elided, [false, true]);
+    }
+
+    fn test_util_shapes(out: &egui::FullOutput, f: &mut dyn FnMut(&egui::epaint::TextShape)) {
+        crate::widgets::test_util::for_each_text(out, f);
+    }
+
+    /// ICN-1: the rail's icons are the crate's large size, the product icon the extra large.
+    #[test]
+    fn the_nav_rail_uses_the_crate_icon_sizes() {
+        assert_eq!(NAV_ICON_SIZE, worker_ui::icons::ICON_XLARGE);
+        assert_eq!(widgets::icons::size::NAV, worker_ui::icons::ICON_LARGE);
     }
 }

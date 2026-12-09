@@ -14,6 +14,15 @@ use crate::model::macros::run::{MacroRun, StepResult};
 use crate::theme::Palette;
 use crate::widgets::editor::{self, FieldStyle};
 use crate::widgets::icons::{self, ButtonKind, Icon};
+use worker_ui::icons::ICON_SMALL;
+use worker_ui::widgets::FormGrid;
+
+/// Width of the macro name field.
+const NAME_W: f32 = 320.0;
+/// Width of a step's UUID field.
+const UUID_W: f32 = 288.0;
+/// The least width of the second field of a step (HEX, pattern): below it, it goes under the UUID.
+const SECOND_MIN: f32 = 160.0;
 
 /// Per-step state shown in the step row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +85,11 @@ pub fn show(
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             form(ui, p, m, issues);
             steps_header(ui, p, state, m);
-            let steps_issues = issues_at(issues, "steps");
+            // "No steps" is said once, by the empty state below and the [Run] tooltip.
+            let steps_issues: Vec<_> = issues_at(issues, "steps")
+                .into_iter()
+                .filter(|i| i.code != "noSteps")
+                .collect();
             if !steps_issues.is_empty() {
                 egui::Frame::NONE
                     .fill(p.surface)
@@ -127,52 +140,73 @@ pub fn show(
         });
 }
 
+/// The label and input columns of the macro page's form rows (FRM-1): the target row of the run
+/// panel and the rows of the form share them, so every input starts on one line. The label
+/// column is as wide as the widest of the labels in this language; the inputs take the rest of
+/// the row, up to [`NAME_W`].
+pub fn form_grid(ui: &Ui) -> FormGrid {
+    let labels = [
+        t("macros.run.target"),
+        t("macros.field.name"),
+        t("macros.field.repeat"),
+        t("macros.field.stopOnError"),
+        t("macros.field.description"),
+    ];
+    let labels: Vec<&str> = labels.iter().map(|l| l.as_ref()).collect();
+    let label_w = FormGrid::label_width_for(ui, &labels);
+    let input_w = (ui.available_width() - label_w - ui.spacing().item_spacing.x)
+        .clamp(120.0, NAME_W + 160.0)
+        .floor();
+    FormGrid::new(label_w, input_w)
+}
+
 fn form(ui: &mut Ui, p: &Palette, m: &mut MacroDraft, issues: &[Issue]) {
     egui::Frame::NONE
         .fill(p.surface)
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 16.0;
-                let name_issues = issues_at(issues, "name");
-                editor::labeled(ui, &t("macros.field.name"), None, |ui| {
-                    editor::text_field(
-                        ui,
-                        &mut m.name,
-                        FieldStyle::default()
-                            .width(320.0)
-                            .invalid(!name_issues.is_empty()),
-                    );
-                    editor::issue_text(ui, name_issues, describe);
+            let grid = form_grid(ui);
+            let name_issues = issues_at(issues, "name");
+            let repeat_issues = issues_at(issues, "repeat");
+            grid.row(ui, &t("macros.field.name"), None, None, |ui| {
+                editor::text_field(
+                    ui,
+                    &mut m.name,
+                    FieldStyle::default().invalid(!name_issues.is_empty()),
+                );
+            });
+            if !name_issues.is_empty() {
+                grid.below(ui, |ui| {
+                    editor::issue_text(ui, name_issues.iter().copied(), describe)
                 });
-                let repeat_issues = issues_at(issues, "repeat");
-                editor::labeled(ui, &t("macros.field.repeat"), None, |ui| {
-                    editor::int_field(
-                        ui,
-                        ("macro_repeat", &m.id),
-                        &mut m.repeat,
-                        FieldStyle::default()
-                            .width(112.0)
-                            .invalid(!repeat_issues.is_empty()),
-                    );
-                    editor::issue_text(ui, repeat_issues, describe);
+            }
+            grid.row(ui, &t("macros.field.repeat"), None, None, |ui| {
+                editor::int_field(
+                    ui,
+                    ("macro_repeat", &m.id),
+                    &mut m.repeat,
+                    FieldStyle::default().invalid(!repeat_issues.is_empty()),
+                );
+            });
+            if !repeat_issues.is_empty() {
+                grid.below(ui, |ui| {
+                    editor::issue_text(ui, repeat_issues.iter().copied(), describe)
                 });
-                let hint = if m.stop_on_error {
+            }
+            // SEG-5 (U-37): a form takes a check box, not a switch; the row label names it.
+            grid.row(ui, &t("macros.field.stopOnError"), None, None, |ui| {
+                ui.checkbox(&mut m.stop_on_error, "");
+            });
+            grid.hint(
+                ui,
+                &if m.stop_on_error {
                     t("macros.field.stopOnErrorOn")
                 } else {
                     t("macros.field.stopOnErrorOff")
-                };
-                let label = if m.stop_on_error {
-                    t("common.on")
-                } else {
-                    t("common.off")
-                };
-                editor::labeled(ui, &t("macros.field.stopOnError"), Some(&hint), |ui| {
-                    editor::toggle(ui, &mut m.stop_on_error, &label);
-                });
-            });
-            editor::labeled(ui, &t("macros.field.description"), None, |ui| {
+                },
+            );
+            grid.row(ui, &t("macros.field.description"), None, None, |ui| {
                 editor::text_area(ui, &mut m.description, 2);
             });
         });
@@ -188,12 +222,7 @@ fn steps_header(ui: &mut Ui, p: &Palette, state: &mut EditorState, m: &mut Macro
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(t("macros.steps"))
-                        .size(12.0)
-                        .strong()
-                        .color(p.fg_muted),
-                );
+                ui.label(RichText::new(t("macros.steps")).strong().color(p.fg_muted));
                 editor::faint(ui, &m.steps.len().to_string());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if icons::button(
@@ -234,15 +263,32 @@ fn steps_header(ui: &mut Ui, p: &Palette, state: &mut EditorState, m: &mut Macro
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
 }
 
-fn text_width(ui: &Ui, text: &str, size: f32) -> f32 {
-    ui.painter()
-        .layout_no_wrap(
-            text.to_owned(),
-            egui::FontId::proportional(size),
-            Color32::WHITE,
-        )
-        .size()
-        .x
+/// A step's first field (`first_w` wide) and the rest of its row. When the second part would be
+/// narrower than [`SECOND_MIN`] next to the first, it goes on a line of its own and gets the
+/// whole width: nothing is cut or overlaps the step's buttons (SPC-1). `add_second` is told
+/// the width it may use.
+fn two_part(
+    ui: &mut Ui,
+    width: f32,
+    first_w: f32,
+    add_first: impl FnOnce(&mut Ui),
+    add_second: impl FnOnce(&mut Ui, f32),
+) {
+    let gap = ui.spacing().item_spacing.x;
+    let beside = width - first_w - gap;
+    if beside >= SECOND_MIN {
+        ui.horizontal_top(|ui| {
+            add_first(ui);
+            add_second(ui, beside);
+        });
+    } else {
+        add_first(ui);
+        add_second(ui, width);
+    }
+}
+
+fn text_width(ui: &Ui, text: &str) -> f32 {
+    worker_ui::widgets::text_width(ui, text, egui::TextStyle::Body)
 }
 
 fn type_items() -> Vec<(StepType, String)> {
@@ -260,16 +306,16 @@ fn status_icon(ui: &mut Ui, p: &Palette, status: Option<StepStatus>) {
     let painter = ui.painter();
     match status {
         Some(StepStatus::Ok) => {
-            icons::paint_at(painter, c, 14.0, Icon::CircleCheck, p.ok);
+            icons::paint_at(painter, c, ICON_SMALL, Icon::CircleCheck, p.ok);
             resp.on_hover_text(t("macros.status.ok"));
         }
         Some(StepStatus::Fail) => {
-            icons::paint_at(painter, c, 14.0, Icon::CircleX, p.err);
+            icons::paint_at(painter, c, ICON_SMALL, Icon::CircleX, p.err);
             resp.on_hover_text(t("macros.status.fail"));
         }
         Some(StepStatus::Running) => {
             let angle = icons::spin(ui.ctx());
-            icons::paint_rotated(painter, c, 14.0, Icon::LoaderCircle, p.accent, angle);
+            icons::paint_rotated(painter, c, ICON_SMALL, Icon::LoaderCircle, p.accent, angle);
             resp.on_hover_text(t("macros.status.running"));
         }
         None => {
@@ -316,7 +362,7 @@ fn step_row(
                     status_icon(ui, p, status);
                     ui.label(
                         RichText::new((index + 1).to_string())
-                            .size(11.0)
+                            .small()
                             .color(p.fg_faint),
                     );
                 });
@@ -393,85 +439,106 @@ fn fields(
     match step {
         StepDraft::Connect | StepDraft::Disconnect | StepDraft::Discover => {
             let key = format!("macros.stepHint.{}", step.step_type().name());
-            ui.label(RichText::new(t(&key)).size(12.0).color(p.fg_muted));
+            ui.label(RichText::new(t(&key)).color(p.fg_muted));
         }
         StepDraft::Write {
             char_uuid,
             value,
             with_response,
         } => {
-            ui.horizontal_top(|ui| {
-                editor::uuid_field(
-                    ui,
-                    char_uuid,
-                    Some(crate::names::GattNameKind::Characteristic),
-                    false,
-                    FieldStyle::default().width(288.0).hint("UUID"),
-                );
-                // Room for the checkbox (icon + label, whatever the language).
-                let cb_w = text_width(ui, &t("macros.field.withResponse"), 12.0) + 32.0;
-                let rest =
-                    (ui.available_width() - cb_w - 2.0 * ui.spacing().item_spacing.x).max(160.0);
-                editor::hex_field(
-                    ui,
-                    value,
-                    true,
-                    FieldStyle::default()
-                        .width(rest)
-                        .hint("HEX")
-                        .invalid(bad("value")),
-                );
-                ui.checkbox(
-                    with_response,
-                    RichText::new(t("macros.field.withResponse")).size(12.0),
-                );
-            });
+            let first_w = UUID_W.min(width);
+            // Room for the checkbox (icon + label, whatever the language).
+            let cb_w = text_width(ui, &t("macros.field.withResponse")) + 32.0;
+            two_part(
+                ui,
+                width,
+                first_w,
+                |ui| {
+                    editor::uuid_field(
+                        ui,
+                        char_uuid,
+                        Some(crate::names::GattNameKind::Characteristic),
+                        false,
+                        FieldStyle::default().width(first_w).hint("UUID"),
+                    );
+                },
+                |ui, w| {
+                    ui.horizontal_top(|ui| {
+                        let gap = ui.spacing().item_spacing.x;
+                        editor::hex_field(
+                            ui,
+                            value,
+                            true,
+                            FieldStyle::default()
+                                .width((w - cb_w - gap).max(80.0))
+                                .hint("HEX")
+                                .invalid(bad("value")),
+                        );
+                        ui.checkbox(with_response, RichText::new(t("macros.field.withResponse")));
+                    });
+                },
+            );
             editor::issue_text(ui, own.iter().copied(), describe);
         }
         StepDraft::Read { char_uuid, expect } => {
-            ui.horizontal_top(|ui| {
-                editor::uuid_field(
-                    ui,
-                    char_uuid,
-                    Some(crate::names::GattNameKind::Characteristic),
-                    false,
-                    FieldStyle::default().width(288.0).hint("UUID"),
-                );
-                let rest = (ui.available_width()).max(160.0);
-                let mut text = expect.clone().unwrap_or_default();
-                let hint = t("macros.field.expectPlaceholder");
-                if editor::pattern_field(
-                    ui,
-                    &mut text,
-                    "macros.issue",
-                    FieldStyle::default().width(rest).hint(&hint),
-                ) {
-                    *expect = (!text.is_empty()).then_some(text);
-                }
-            });
+            let first_w = UUID_W.min(width);
+            two_part(
+                ui,
+                width,
+                first_w,
+                |ui| {
+                    editor::uuid_field(
+                        ui,
+                        char_uuid,
+                        Some(crate::names::GattNameKind::Characteristic),
+                        false,
+                        FieldStyle::default().width(first_w).hint("UUID"),
+                    );
+                },
+                |ui, w| {
+                    let mut text = expect.clone().unwrap_or_default();
+                    let hint = t("macros.field.expectPlaceholder");
+                    if editor::pattern_field(
+                        ui,
+                        &mut text,
+                        "macros.issue",
+                        FieldStyle::default().width(w).hint(&hint),
+                    ) {
+                        *expect = (!text.is_empty()).then_some(text);
+                    }
+                },
+            );
             editor::issue_text(ui, not_pattern(), describe);
         }
         StepDraft::Subscribe { char_uuid, mode } => {
-            ui.horizontal_top(|ui| {
-                editor::uuid_field(
-                    ui,
-                    char_uuid,
-                    Some(crate::names::GattNameKind::Characteristic),
-                    false,
-                    FieldStyle::default().width(288.0).hint("UUID"),
-                );
-                let items: Vec<(SubscribeMode, String)> = SUBSCRIBE_MODES
-                    .iter()
-                    .map(|&m| {
-                        (
-                            m,
-                            t(&format!("macros.subscribeMode.{}", subscribe_mode_name(m)))
-                                .into_owned(),
-                        )
-                    })
-                    .collect();
-                editor::select(ui, (macro_id, index, "mode"), mode, &items, 100.0, true);
-            });
+            let first_w = UUID_W.min(width);
+            two_part(
+                ui,
+                width,
+                first_w,
+                |ui| {
+                    editor::uuid_field(
+                        ui,
+                        char_uuid,
+                        Some(crate::names::GattNameKind::Characteristic),
+                        false,
+                        FieldStyle::default().width(first_w).hint("UUID"),
+                    );
+                },
+                |ui, _| {
+                    let items: Vec<(SubscribeMode, String)> = SUBSCRIBE_MODES
+                        .iter()
+                        .map(|&m| {
+                            (
+                                m,
+                                t(&format!("macros.subscribeMode.{}", subscribe_mode_name(m)))
+                                    .into_owned(),
+                            )
+                        })
+                        .collect();
+                    editor::select(ui, (macro_id, index, "mode"), mode, &items, 100.0, true);
+                },
+            );
             editor::issue_text(ui, own.iter().copied(), describe);
         }
         StepDraft::WaitNotify {
@@ -479,43 +546,51 @@ fn fields(
             pattern,
             timeout_ms,
         } => {
-            ui.horizontal_top(|ui| {
-                editor::uuid_field(
-                    ui,
-                    char_uuid,
-                    Some(crate::names::GattNameKind::Characteristic),
-                    false,
-                    FieldStyle::default().width(288.0).hint("UUID"),
-                );
-                // Room for "Timeout [80 px] ms" after the pattern.
-                let tail = text_width(ui, &t("macros.field.timeout"), 12.0)
-                    + text_width(ui, "ms", 12.0)
-                    + 80.0
-                    + 3.0 * ui.spacing().item_spacing.x;
-                let rest = (ui.available_width() - tail - ui.spacing().item_spacing.x).max(160.0);
-                let mut text = pattern.clone().unwrap_or_default();
-                let hint = t("macros.field.matchPlaceholder");
-                if editor::pattern_field(
-                    ui,
-                    &mut text,
-                    "macros.issue",
-                    FieldStyle::default().width(rest).hint(&hint),
-                ) {
-                    *pattern = (!text.is_empty()).then_some(text);
-                }
-                ui.label(
-                    RichText::new(t("macros.field.timeout"))
-                        .size(12.0)
-                        .color(p.fg_muted),
-                );
-                editor::int_field(
-                    ui,
-                    (macro_id, index, "timeout"),
-                    timeout_ms,
-                    FieldStyle::default().width(80.0).invalid(bad("timeoutMs")),
-                );
-                ui.label(RichText::new("ms").size(12.0).color(p.fg_muted));
-            });
+            let first_w = UUID_W.min(width);
+            two_part(
+                ui,
+                width,
+                first_w,
+                |ui| {
+                    editor::uuid_field(
+                        ui,
+                        char_uuid,
+                        Some(crate::names::GattNameKind::Characteristic),
+                        false,
+                        FieldStyle::default().width(first_w).hint("UUID"),
+                    );
+                },
+                |ui, w| {
+                    ui.horizontal_top(|ui| {
+                        // Room for "Timeout [80 px] ms" after the pattern.
+                        let gap = ui.spacing().item_spacing.x;
+                        let tail = text_width(ui, &t("macros.field.timeout"))
+                            + text_width(ui, "ms")
+                            + 80.0
+                            + 3.0 * gap;
+                        let mut text = pattern.clone().unwrap_or_default();
+                        let hint = t("macros.field.matchPlaceholder");
+                        if editor::pattern_field(
+                            ui,
+                            &mut text,
+                            "macros.issue",
+                            FieldStyle::default()
+                                .width((w - tail - gap).max(80.0))
+                                .hint(&hint),
+                        ) {
+                            *pattern = (!text.is_empty()).then_some(text);
+                        }
+                        ui.label(RichText::new(t("macros.field.timeout")).color(p.fg_muted));
+                        editor::int_field(
+                            ui,
+                            (macro_id, index, "timeout"),
+                            timeout_ms,
+                            FieldStyle::default().width(80.0).invalid(bad("timeoutMs")),
+                        );
+                        ui.label(RichText::new("ms").color(p.fg_muted));
+                    });
+                },
+            );
             editor::issue_text(ui, not_pattern(), describe);
         }
         StepDraft::Delay { ms } => {
@@ -526,7 +601,7 @@ fn fields(
                     ms,
                     FieldStyle::default().width(96.0).invalid(bad("ms")),
                 );
-                ui.label(RichText::new("ms").size(12.0).color(p.fg_muted));
+                ui.label(RichText::new("ms").color(p.fg_muted));
             });
             editor::issue_text(ui, own.iter().copied(), describe);
         }
@@ -548,7 +623,6 @@ fn failures(ui: &mut Ui, p: &Palette, m: &MacroDraft, run: &MacroRun) {
                     "macros.failures",
                     &[("count", &run.failures.len().to_string())],
                 ))
-                .size(12.0)
                 .strong()
                 .color(p.err),
             );
@@ -568,16 +642,13 @@ fn failures(ui: &mut Ui, p: &Palette, m: &MacroDraft, run: &MacroRun) {
                             ui.spacing_mut().item_spacing.x = 0.0;
                             ui.label(
                                 RichText::new(head)
-                                    .size(12.0)
                                     .family(egui::FontFamily::Monospace)
                                     .color(p.fg),
                             );
                             if let Some(msg) = &f.message {
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(format!(" — {msg}"))
-                                            .size(12.0)
-                                            .color(p.fg_muted),
+                                        RichText::new(format!(": {msg}")).color(p.fg_muted),
                                     )
                                     .selectable(true),
                                 );
@@ -586,4 +657,76 @@ fn failures(ui: &mut Ui, p: &Palette, m: &MacroDraft, run: &MacroRun) {
                     }
                 });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use worker_ui::test_support::run_frame;
+
+    fn ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::theme::apply(&ctx, crate::model::ui::ThemePreference::Light);
+        ctx
+    }
+
+    /// SPC-1: next to the first field the second one gets what is left; when that is under its
+    /// least width it goes under the first and gets the whole width, so nothing is cut or
+    /// reaches the step's buttons.
+    #[test]
+    fn the_second_field_goes_under_the_first_when_it_would_be_cut() {
+        let ctx = ctx();
+        let probe = |width: f32| {
+            let mut tops = (0.0, 0.0);
+            let mut given = 0.0;
+            run_frame(&ctx, |ui| {
+                two_part(
+                    ui,
+                    width,
+                    UUID_W,
+                    |ui| {
+                        tops.0 = ui.cursor().top();
+                        ui.label("first");
+                    },
+                    |ui, w| {
+                        tops.1 = ui.cursor().top();
+                        given = w;
+                        ui.label("second");
+                    },
+                );
+            });
+            (tops, given)
+        };
+        let ((a, b), w) = probe(600.0);
+        assert_eq!(a, b, "beside");
+        assert!((SECOND_MIN..600.0 - UUID_W).contains(&w));
+        let ((a, b), w) = probe(400.0);
+        assert!(b > a, "under");
+        assert_eq!(w, 400.0);
+    }
+
+    /// FRM-1: the form's label column fits the widest label of the page in the language shown.
+    #[test]
+    fn the_form_grid_fits_every_label() {
+        let ctx = ctx();
+        let mut got = None;
+        run_frame(&ctx, |ui| {
+            let grid = form_grid(ui);
+            let widest = [
+                "macros.run.target",
+                "macros.field.name",
+                "macros.field.repeat",
+                "macros.field.stopOnError",
+                "macros.field.description",
+            ]
+            .iter()
+            .map(|k| worker_ui::widgets::text_width(ui, &t(k), egui::TextStyle::Body))
+            .fold(0.0, f32::max);
+            got = Some((grid, widest));
+        });
+        let (grid, widest) = got.unwrap();
+        assert!(grid.label_width >= widest, "{grid:?} {widest}");
+        assert!(grid.input_width >= 120.0);
+    }
 }

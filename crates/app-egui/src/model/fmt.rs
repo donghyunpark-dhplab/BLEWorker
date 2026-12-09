@@ -4,8 +4,10 @@
 
 use chrono::{DateTime, Local, TimeZone};
 
+use crate::i18n::{Locale, interpolate, locale, t_in};
+
 /// Shown for values that cannot be formatted (non-finite / out-of-range input).
-const NONE: &str = "—";
+const NONE: &str = "–";
 
 /// Wall clock in epoch ms (the clock `AdvReport.ts_ms` and log entries use).
 pub fn now_ms() -> f64 {
@@ -23,12 +25,12 @@ fn local(ts_ms: f64) -> Option<DateTime<Local>> {
     Local.timestamp_millis_opt(ts_ms.floor() as i64).single()
 }
 
-/// "HH:MM:SS.mmm" (local). Non-finite / out-of-range input gives "—".
+/// "HH:MM:SS.mmm" (local). Non-finite / out-of-range input gives "–".
 pub fn format_time(ts_ms: f64) -> String {
     local(ts_ms).map_or_else(|| NONE.to_owned(), |d| d.format("%H:%M:%S%.3f").to_string())
 }
 
-/// "YYYY-MM-DD HH:MM:SS.mmm" (local). Non-finite / out-of-range input gives "—".
+/// "YYYY-MM-DD HH:MM:SS.mmm" (local). Non-finite / out-of-range input gives "–".
 pub fn format_date_time(ts_ms: f64) -> String {
     local(ts_ms).map_or_else(
         || NONE.to_owned(),
@@ -36,8 +38,28 @@ pub fn format_date_time(ts_ms: f64) -> String {
     )
 }
 
-/// Duration for display: "850 µs", "12.3 ms", "1.24 s", "2m 03s", "1h 02m".
+/// `time.<key>` of `locale` with its placeholders filled (GM-54: Korean takes the Korean units,
+/// English "s").
+fn unit(locale: Locale, key: &str, params: &[(&str, &str)]) -> String {
+    interpolate(&t_in(locale, &format!("time.{key}")), params)
+}
+
+/// Seconds with a unit: "1.24 s" (Korean: the Korean unit).
+pub fn format_seconds(secs: f64, decimals: usize) -> String {
+    format_seconds_in(locale(), secs, decimals)
+}
+
+fn format_seconds_in(locale: Locale, secs: f64, decimals: usize) -> String {
+    unit(locale, "sec", &[("n", &format!("{secs:.decimals$}"))])
+}
+
+/// Duration for display: "850 µs", "12.3 ms", "1.24 s", "2m 03s", "1h 02m" (Korean: the Korean
+/// units).
 pub fn format_duration(ms: f64) -> String {
+    format_duration_in(locale(), ms)
+}
+
+fn format_duration_in(locale: Locale, ms: f64) -> String {
     if !ms.is_finite() {
         return NONE.to_owned();
     }
@@ -49,29 +71,36 @@ pub fn format_duration(ms: f64) -> String {
     } else if a < 1000.0 {
         format!("{} ms", a.round())
     } else if a < 60_000.0 {
-        format!("{:.2} s", a / 1000.0)
+        format_seconds_in(locale, a / 1000.0, 2)
     } else if a < 3_600_000.0 {
         let m = (a / 60_000.0).floor();
-        format!("{m}m {:02}s", ((a % 60_000.0) / 1000.0).floor())
+        let s = format!("{:02}", ((a % 60_000.0) / 1000.0).floor());
+        unit(locale, "minSec", &[("m", &m.to_string()), ("s", &s)])
     } else {
         let h = (a / 3_600_000.0).floor();
-        format!("{h}h {:02}m", ((a % 3_600_000.0) / 60_000.0).floor())
+        let m = format!("{:02}", ((a % 3_600_000.0) / 60_000.0).floor());
+        unit(locale, "hourMin", &[("h", &h.to_string()), ("m", &m)])
     };
     if ms < 0.0 { format!("-{s}") } else { s }
 }
 
-/// Compact age since `ts_ms`: "0s", "42s", "5m", "3h", "2d".
+/// Compact age since `ts_ms`: "0s", "42s", "5m", "3h", "2d" (Korean: the Korean units).
 pub fn format_age(ts_ms: f64, now_ms: f64) -> String {
+    format_age_in(locale(), ts_ms, now_ms)
+}
+
+fn format_age_in(locale: Locale, ts_ms: f64, now_ms: f64) -> String {
     let sec = ((now_ms - ts_ms) / 1000.0).floor().max(0.0) as u64;
-    if sec < 60 {
-        format!("{sec}s")
+    let (key, n) = if sec < 60 {
+        ("ageS", sec)
     } else if sec < 3600 {
-        format!("{}m", sec / 60)
+        ("ageM", sec / 60)
     } else if sec < 86_400 {
-        format!("{}h", sec / 3600)
+        ("ageH", sec / 3600)
     } else {
-        format!("{}d", sec / 86_400)
-    }
+        ("ageD", sec / 86_400)
+    };
+    unit(locale, key, &[("n", &n.to_string())])
 }
 
 /// "0x0012".
@@ -221,30 +250,47 @@ mod tests {
             "µs fraction truncated"
         );
         assert_eq!(format_date_time(ts()), "2026-11-27 09:05:01.007");
-        assert_eq!(format_time(f64::NAN), "—");
-        assert_eq!(format_date_time(f64::INFINITY), "—");
+        assert_eq!(format_time(f64::NAN), "–");
+        assert_eq!(format_date_time(f64::INFINITY), "–");
     }
 
     #[test]
     fn formats_durations() {
-        assert_eq!(format_duration(0.85), "850 µs");
-        assert_eq!(format_duration(12.34), "12.3 ms");
-        assert_eq!(format_duration(250.0), "250 ms");
-        assert_eq!(format_duration(1240.0), "1.24 s");
-        assert_eq!(format_duration(123_000.0), "2m 03s");
-        assert_eq!(format_duration(3_720_000.0), "1h 02m");
-        assert_eq!(format_duration(-5.0), "-5.0 ms");
-        assert_eq!(format_duration(f64::NAN), "—");
+        assert_eq!(format_duration_in(Locale::En, 0.85), "850 µs");
+        assert_eq!(format_duration_in(Locale::En, 12.34), "12.3 ms");
+        assert_eq!(format_duration_in(Locale::En, 250.0), "250 ms");
+        assert_eq!(format_duration_in(Locale::En, 1240.0), "1.24 s");
+        assert_eq!(format_duration_in(Locale::En, 123_000.0), "2m 03s");
+        assert_eq!(format_duration_in(Locale::En, 3_720_000.0), "1h 02m");
+        assert_eq!(format_duration_in(Locale::En, -5.0), "-5.0 ms");
+        assert_eq!(format_duration_in(Locale::En, f64::NAN), "–");
     }
 
     #[test]
     fn formats_ages() {
-        assert_eq!(format_age(1000.0, 1500.0), "0s");
-        assert_eq!(format_age(0.0, 42_000.0), "42s");
-        assert_eq!(format_age(0.0, 5.0 * 60_000.0), "5m");
-        assert_eq!(format_age(0.0, 3.0 * 3_600_000.0), "3h");
-        assert_eq!(format_age(0.0, 2.0 * 86_400_000.0), "2d");
-        assert_eq!(format_age(5000.0, 1000.0), "0s");
+        assert_eq!(format_age_in(Locale::En, 1000.0, 1500.0), "0s");
+        assert_eq!(format_age_in(Locale::En, 0.0, 42_000.0), "42s");
+        assert_eq!(format_age_in(Locale::En, 0.0, 5.0 * 60_000.0), "5m");
+        assert_eq!(format_age_in(Locale::En, 0.0, 3.0 * 3_600_000.0), "3h");
+        assert_eq!(format_age_in(Locale::En, 0.0, 2.0 * 86_400_000.0), "2d");
+        assert_eq!(format_age_in(Locale::En, 5000.0, 1000.0), "0s");
+    }
+
+    /// GM-54: Korean takes the Korean units for seconds, minutes, hours and days; the number is
+    /// the same.
+    #[test]
+    fn korean_times_use_korean_units() {
+        let ko = Locale::Ko;
+        assert_eq!(format_duration_in(ko, 1240.0), "1.24초");
+        assert_eq!(format_duration_in(ko, 123_000.0), "2분 03초");
+        assert_eq!(format_duration_in(ko, 3_720_000.0), "1시간 02분");
+        assert_eq!(format_duration_in(ko, 12.34), "12.3 ms");
+        assert_eq!(format_age_in(ko, 0.0, 42_000.0), "42초");
+        assert_eq!(format_age_in(ko, 0.0, 5.0 * 60_000.0), "5분");
+        assert_eq!(format_age_in(ko, 0.0, 3.0 * 3_600_000.0), "3시간");
+        assert_eq!(format_age_in(ko, 0.0, 2.0 * 86_400_000.0), "2일");
+        assert_eq!(format_seconds_in(ko, 0.24, 1), "0.2초");
+        assert_eq!(format_seconds_in(Locale::En, 0.24, 1), "0.2 s");
     }
 
     #[test]

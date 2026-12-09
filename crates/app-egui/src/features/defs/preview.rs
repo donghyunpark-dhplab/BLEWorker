@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use eframe::egui::{self, FontFamily, FontId, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 
 use crate::i18n::t;
 use crate::model::defs::edit::{ParserDraft, preview_decode};
@@ -33,7 +33,7 @@ pub fn show(ui: &mut Ui, p: &Palette, state: &mut PreviewState, parser: &ParserD
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(t("defs.preview.title"))
-                        .size(11.0)
+                        .small()
                         .strong()
                         .color(p.fg_muted),
                 );
@@ -56,7 +56,7 @@ pub fn show(ui: &mut Ui, p: &Palette, state: &mut PreviewState, parser: &ParserD
             if invalid {
                 ui.label(
                     RichText::new(t("defs.preview.invalidHex"))
-                        .size(11.0)
+                        .small()
                         .color(p.err),
                 );
             }
@@ -77,34 +77,32 @@ pub fn show(ui: &mut Ui, p: &Palette, state: &mut PreviewState, parser: &ParserD
                                 t("defs.parsers.colUnit"),
                                 t("defs.preview.raw"),
                             ] {
-                                ui.label(RichText::new(h).size(11.0).strong().color(p.fg_muted));
+                                ui.label(RichText::new(h).small().strong().color(p.fg_muted));
                             }
                             ui.end_row();
                             for f in &fields {
                                 if f.name.is_empty() {
-                                    ui.label(RichText::new("—").color(p.fg_faint));
+                                    ui.label(RichText::new("–").color(p.fg_faint));
                                 } else {
-                                    ui.label(RichText::new(&f.name).size(12.5));
+                                    ui.label(RichText::new(&f.name));
                                 }
-                                let mono = FontId::new(12.5, FontFamily::Monospace);
                                 if let Some(e) = &f.error {
-                                    ui.label(RichText::new(e).font(mono).color(p.err));
+                                    ui.label(RichText::new(e).monospace().color(p.err));
                                 } else if f.value.is_empty() {
-                                    ui.label(RichText::new("\"\"").font(mono).color(p.fg_faint));
+                                    ui.label(RichText::new("\"\"").monospace().color(p.fg_faint));
                                 } else {
                                     ui.add(
-                                        egui::Label::new(RichText::new(&f.value).font(mono))
+                                        egui::Label::new(RichText::new(&f.value).monospace())
                                             .selectable(true),
                                     );
                                 }
                                 ui.label(
                                     RichText::new(f.unit.as_deref().unwrap_or_default())
-                                        .size(12.5)
                                         .color(p.fg_muted),
                                 );
                                 ui.label(
                                     RichText::new(format_hex(&f.raw, None))
-                                        .font(FontId::new(12.0, FontFamily::Monospace))
+                                        .monospace()
                                         .color(p.fg_muted),
                                 );
                                 ui.end_row();

@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "app-egui"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ble-core",
  "chrono",
@@ -86,6 +86,7 @@ dependencies = [
  "tracing-subscriber",
  "windows",
  "winresource",
+ "worker-ui",
  "zbus",
 ]
 
@@ -174,7 +175,7 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "ble-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3595,6 +3596,15 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "worker-ui"
+version = "0.3.1"
+source = "git+https://github.com/donghyunpark-dhplab/WorkerUI?rev=fa417660a27a0f06ba544e222c14c2c4da064238#fa417660a27a0f06ba544e222c14c2c4da064238"
+dependencies = [
+ "egui",
+ "png",
 ]
 
 [[package]]

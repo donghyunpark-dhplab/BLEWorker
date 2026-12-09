@@ -6,13 +6,17 @@
 
 use ble_core::types::{LogDir, LogEntry};
 use eframe::egui::{
-    self, Color32, FontId, Key, Rect, Sense, Stroke, Ui, UiBuilder, pos2, text::LayoutJob, vec2,
+    self, Align, Color32, FontId, Key, Rect, Sense, Stroke, TextStyle, Ui, UiBuilder, pos2,
+    text::LayoutJob, vec2,
 };
+use worker_ui::table::{COLUMN_GAP, Column, ColumnHeadings, Columns, paint_selected_row};
+use worker_ui::widgets::text_width;
 
 use crate::i18n::t;
 use crate::model::conn::ConnModel;
 use crate::model::defs::uuid_display_name;
 use crate::model::fmt::{format_duration, format_handle, format_hex, format_time};
+use crate::model::log::filter::{LOG_DIRS, LOG_ROLES};
 use crate::model::log::format::short_char_label;
 use crate::model::log::{LogModel, Nav};
 use crate::names::GattNameKind;
@@ -21,46 +25,114 @@ use crate::widgets::{self, icons};
 
 pub const ROW_H: f32 = 20.0;
 const HEADER_H: f32 = 22.0;
-/// time · role · dir · op · address · char · HEX · message · duration: fixed px or
-/// `(min px, fr)`. The flexible minimums are kept small (wider ones, e.g. 120/150/160 px, would
-/// not fit) so that the table still fits next to the detail pane at the default window size
-/// instead of hiding the message column; their cells elide.
-const COLS: [(f32, f32); 9] = [
-    (88.0, 0.0),
-    (76.0, 0.0),
-    (40.0, 0.0),
-    (86.0, 0.0),
-    (128.0, 0.0),
-    (80.0, 0.9),
-    (96.0, 1.2),
-    (112.0, 1.6),
-    (68.0, 0.0),
-];
+/// Room at the left and right of a row before the first and after the last column.
+const PAD_L: f32 = 8.0;
+const PAD_R: f32 = 8.0;
+/// Columns: time, role, direction, op, address, characteristic, HEX, message, duration.
+const COL_COUNT: usize = 9;
+const COL_CHAR: usize = 5;
+const COL_HEX: usize = 6;
+const COL_MESSAGE: usize = 7;
+const COL_DURATION: usize = 8;
+/// The message column is never narrower than this; the table then scrolls sideways.
+const MESSAGE_MIN: f32 = 160.0;
+/// The characteristic and HEX columns are as wide as the widest value seen, up to these widths
+/// (a longer value is cut with "…" in its cell), so they do not move at every row (LOG-2).
+const CHAR_MAX: f32 = 180.0;
+const HEX_MAX: f32 = 260.0;
 /// Bytes shown in the HEX column.
 const HEX_MAX_BYTES: usize = 48;
+/// Rows measured around the rows in view for the widths seen (the table is virtualized).
+const MEASURE_MARGIN: usize = 4;
 
-/// Column widths for the monospace glyph width `cw`: the fixed columns that hold fixed-length
-/// text (time "HH:MM:SS.mmm", op up to 12 chars, address 17 chars) grow when the platform's
-/// monospace font is wider than the reference one (DejaVu Sans Mono vs Consolas).
-fn column_spec(cw: f32) -> [(f32, f32); 9] {
-    let mut cols = COLS;
-    let pad = 6.0 + 6.0 + 1.0;
-    cols[0].0 = cols[0].0.max((12.0 * cw + pad + 2.0).ceil());
-    cols[3].0 = cols[3].0.max((12.0 * cw + pad).ceil());
-    cols[4].0 = cols[4].0.max((17.0 * cw + pad).ceil());
-    cols
+/// Text of the fixed-length columns in the widest form they take: time "HH:MM:SS.mmm", op up to
+/// 12 characters, address 17, duration 9.
+const TIME_CHARS: usize = 12;
+const OP_CHARS: usize = 12;
+const ADDRESS_CHARS: usize = 17;
+const DURATION_CHARS: usize = 9;
+
+/// The fonts of the rows: the crate's text steps (TXT-1).
+struct Fonts {
+    mono: FontId,
+    sans: FontId,
+    small: FontId,
 }
 
-/// Column x-ranges (relative to the row's left edge) for a row `width` px wide.
-fn column_edges(cols: &[(f32, f32); 9], width: f32) -> [(f32, f32); 9] {
-    let widths = widgets::grid_widths(cols, width);
-    let mut out = [(0.0, 0.0); 9];
-    let mut x = 0.0;
-    for (i, w) in widths.iter().enumerate() {
-        out[i] = (x, x + w);
-        x += w;
+impl Fonts {
+    fn of(ui: &Ui) -> Self {
+        let style = ui.style();
+        Fonts {
+            mono: TextStyle::Monospace.resolve(style),
+            sans: TextStyle::Body.resolve(style),
+            small: TextStyle::Small.resolve(style),
+        }
     }
-    out
+}
+
+/// The widths of the values the table has seen, per column that has no upper end.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+struct Seen {
+    char_w: f32,
+    hex_w: f32,
+}
+
+/// The columns for a row `width` px wide (LOG-2): each as wide as its widest value or its
+/// heading, `COLUMN_GAP` apart; the message column takes what is left. `heads`: the widths of
+/// the nine headings. Also returns the least width of a row (the table scrolls below it).
+fn columns(ui: &Ui, fonts: &Fonts, heads: &[f32], seen: Seen, width: f32) -> (Columns, f32) {
+    let cw = ui.fonts_mut(|f| f.glyph_width(&fonts.mono, '0'));
+    let widest = |keys: &[&str]| {
+        keys.iter()
+            .map(|k| text_width(ui, &t(k), TextStyle::Body))
+            .fold(0.0, f32::max)
+    };
+    let roles = widest(&LOG_ROLES.map(super::role_key));
+    let dirs = LOG_DIRS
+        .iter()
+        .map(|d| {
+            ui.painter()
+                .layout_no_wrap(
+                    t(super::dir_key(*d)).into_owned(),
+                    fonts.mono.clone(),
+                    Color32::WHITE,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    let make = |message: f32| {
+        let col = |value_width: f32, i: usize, align: Align| Column {
+            value_width,
+            heading_width: heads.get(i).copied().unwrap_or(0.0),
+            align,
+        };
+        Columns::with_default_gap(
+            PAD_L,
+            &[
+                col(TIME_CHARS as f32 * cw, 0, Align::Min),
+                col(roles, 1, Align::Min),
+                col(dirs, 2, Align::Min),
+                col(OP_CHARS as f32 * cw, 3, Align::Min),
+                col(ADDRESS_CHARS as f32 * cw, 4, Align::Min),
+                col(seen.char_w.min(CHAR_MAX), COL_CHAR, Align::Min),
+                col(seen.hex_w.min(HEX_MAX), COL_HEX, Align::Min),
+                col(message, COL_MESSAGE, Align::Min),
+                col(DURATION_CHARS as f32 * cw, COL_DURATION, Align::Max),
+            ],
+        )
+    };
+    let probe = make(MESSAGE_MIN);
+    let least = probe.right(COL_DURATION) + PAD_R;
+    let total = width.max(least);
+    let message = MESSAGE_MIN + (total - least);
+    (make(message), total)
+}
+
+/// The column under `x` (relative to the row's left), counting half the gap on each side.
+fn column_at(cols: &Columns, x: f32) -> Option<usize> {
+    let half = COLUMN_GAP / 2.0;
+    (0..COL_COUNT).find(|&i| x >= cols.left(i) - half && x < cols.right(i) + half)
 }
 
 /// Scroll bookkeeping between frames.
@@ -73,6 +145,8 @@ pub struct TableState {
     request: Option<f32>,
     /// Keyboard navigation is on after a click in the table, off after a click elsewhere.
     active: bool,
+    /// The widest characteristic and HEX values seen (they only grow while rows are there).
+    seen: Seen,
 }
 
 impl TableState {
@@ -99,7 +173,7 @@ fn cell_job(text: &str, font: FontId, color: Color32, width: f32) -> LayoutJob {
     job
 }
 
-fn paint_job(ui: &Ui, rect: Rect, job: LayoutJob, right: bool) {
+fn paint_job(ui: &Ui, rect: Rect, job: LayoutJob, right: bool, font_size: f32) {
     let galley = ui.painter().layout_job(job);
     // Align baselines (not boxes): the CJK proportional font has a taller line box than the
     // monospace one, so box-centring would put proportional text lower in the same row.
@@ -108,7 +182,7 @@ fn paint_job(ui: &Ui, rect: Rect, job: LayoutJob, right: bool) {
         .first()
         .and_then(|r| r.row.glyphs.first().map(|g| r.pos.y + g.pos.y));
     let y = match baseline {
-        Some(b) => rect.center().y + 4.0 - b,
+        Some(b) => rect.center().y + 0.35 * font_size - b,
         None => rect.center().y - galley.size().y / 2.0,
     };
     let x = if right {
@@ -171,58 +245,84 @@ fn decoded_inline(e: &LogEntry) -> Option<String> {
     )
 }
 
-fn header_row(ui: &Ui, p: &Palette, rect: Rect, edges: &[(f32, f32); 9]) {
+fn header_row(ui: &Ui, p: &Palette, rect: Rect, heads: &ColumnHeadings, cols: &Columns) {
     ui.painter().rect_filled(rect, 0.0, p.surface_2);
     ui.painter().hline(
         rect.x_range(),
         rect.bottom() - 0.5,
         Stroke::new(1.0, p.line),
     );
-    let keys = [
-        "log.col.time",
-        "log.col.role",
-        "log.col.dir",
-        "log.col.op",
-        "log.col.address",
-        "log.col.char",
-        "log.col.hex",
-        "log.col.message",
-        "log.col.duration",
-    ];
-    let font = FontId::proportional(11.0);
-    for (i, key) in keys.iter().enumerate() {
-        let (l, r) = edges[i];
-        let pad_l = if i == 0 { 8.0 } else { 6.0 };
-        let pad_r = if i == 8 { 8.0 } else { 6.0 };
-        let cell = Rect::from_x_y_ranges(
-            rect.left() + l + pad_l..=rect.left() + r - pad_r,
-            rect.y_range(),
-        );
-        paint_job(
-            ui,
-            cell,
-            cell_job(&t(key), font.clone(), p.fg_muted, cell.width()),
-            i == 8,
-        );
-    }
+    let h = heads.height();
+    let row = Rect::from_min_size(
+        pos2(rect.left(), rect.center().y - h / 2.0),
+        vec2(rect.width(), h),
+    );
+    heads.paint(ui, row, cols);
 }
 
+/// The keys of the nine headings.
+const HEADING_KEYS: [&str; COL_COUNT] = [
+    "log.col.time",
+    "log.col.role",
+    "log.col.dir",
+    "log.col.op",
+    "log.col.address",
+    "log.col.char",
+    "log.col.hex",
+    "log.col.message",
+    "log.col.duration",
+];
+
+/// What a row shows in the HEX column.
+fn hex_text(e: &LogEntry) -> String {
+    e.value
+        .as_deref()
+        .map(|v| format_hex(v, Some(HEX_MAX_BYTES)))
+        .unwrap_or_default()
+}
+
+/// The widest characteristic and HEX values of rows `first..last` (and `seen` before).
+fn measure(
+    ui: &Ui,
+    fonts: &Fonts,
+    model: &LogModel,
+    conn: &ConnModel,
+    range: std::ops::Range<usize>,
+    seen: Seen,
+) -> Seen {
+    let width = |text: &str, font: &FontId| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    let mut out = seen;
+    for i in range {
+        let Some(e) = model.row(i) else { break };
+        let mut c = width(&char_label(e, conn), &fonts.sans);
+        if let Some(h) = e.handle {
+            c += 4.0 + width(&format_handle(h), &fonts.small);
+        }
+        out.char_w = out.char_w.max(c);
+        out.hex_w = out.hex_w.max(width(&hex_text(e), &fonts.mono));
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
 fn paint_row(
     ui: &Ui,
     p: &Palette,
+    fonts: &Fonts,
     rect: Rect,
-    edges: &[(f32, f32); 9],
+    cols: &Columns,
+    selected: bool,
     e: &LogEntry,
     conn: &ConnModel,
 ) {
-    let mono = FontId::monospace(11.5);
-    let sans = FontId::proportional(11.5);
     let cell = |i: usize| {
-        let (l, r) = edges[i];
-        let pad_l = if i == 0 { 8.0 } else { 6.0 };
-        let pad_r = if i == 8 { 8.0 } else { 6.0 };
         Rect::from_x_y_ranges(
-            rect.left() + l + pad_l..=rect.left() + r - pad_r,
+            rect.left() + cols.left(i)..=rect.left() + cols.right(i),
             rect.y_range(),
         )
     };
@@ -232,33 +332,36 @@ fn paint_row(
             ui,
             c,
             cell_job(text, font.clone(), color, c.width()),
-            i == 8,
+            cols.align(i) == Align::Max,
+            font.size,
         );
     };
+    let mono = &fonts.mono;
+    let sans = &fonts.sans;
 
-    // Left accent bar per direction.
+    // Left accent bar per direction; a selected row has the selection's bar there instead.
     let bar = match e.dir {
         LogDir::Tx => Some(p.tx),
         LogDir::Rx => Some(p.rx),
         LogDir::Error => Some(p.err),
         LogDir::Info => None,
     };
-    if let Some(c) = bar {
+    if let (Some(c), false) = (bar, selected) {
         ui.painter().rect_filled(
             Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
             0.0,
             c,
         );
     }
-    simple(0, &format_time(e.ts_ms), &mono, p.fg_muted);
-    simple(1, &t(super::role_key(e.role)), &sans, p.fg_muted);
-    simple(2, &t(super::dir_key(e.dir)), &mono, dir_color(p, e.dir));
-    simple(3, e.op.as_str(), &mono, p.fg);
-    simple(4, e.address.as_deref().unwrap_or(""), &mono, p.fg_muted);
+    simple(0, &format_time(e.ts_ms), mono, p.fg_muted);
+    simple(1, &t(super::role_key(e.role)), sans, p.fg_muted);
+    simple(2, &t(super::dir_key(e.dir)), mono, dir_color(p, e.dir));
+    simple(3, e.op.as_str(), mono, p.fg);
+    simple(4, e.address.as_deref().unwrap_or(""), mono, p.fg_muted);
 
     // Characteristic: label + handle (faint, smaller).
     {
-        let c = cell(5);
+        let c = cell(COL_CHAR);
         let mut job = LayoutJob::default();
         job.append(
             &char_label(e, conn),
@@ -269,26 +372,21 @@ fn paint_row(
             job.append(
                 &format_handle(h),
                 4.0,
-                egui::TextFormat::simple(FontId::monospace(10.5), p.fg_faint),
+                egui::TextFormat::simple(fonts.small.clone(), p.fg_faint),
             );
         }
         job.wrap = egui::text::TextWrapping::truncate_at_width(c.width().max(1.0));
-        paint_job(ui, c, job, false);
+        paint_job(ui, c, job, false, sans.size);
     }
     let hex_color = match e.dir {
         LogDir::Rx => p.rx,
         LogDir::Tx => p.tx,
         _ => p.fg,
     };
-    let hex = e
-        .value
-        .as_deref()
-        .map(|v| format_hex(v, Some(HEX_MAX_BYTES)))
-        .unwrap_or_default();
-    simple(6, &hex, &mono, hex_color);
+    simple(COL_HEX, &hex_text(e), mono, hex_color);
     // Message / decoded.
     {
-        let c = cell(7);
+        let c = cell(COL_MESSAGE);
         let mut job = LayoutJob::default();
         if let Some(d) = decoded_inline(e) {
             job.append(&d, 0.0, egui::TextFormat::simple(sans.clone(), p.accent));
@@ -304,10 +402,10 @@ fn paint_row(
             job.append(&m, gap, egui::TextFormat::simple(sans.clone(), color));
         }
         job.wrap = egui::text::TextWrapping::truncate_at_width(c.width().max(1.0));
-        paint_job(ui, c, job, false);
+        paint_job(ui, c, job, false, sans.size);
     }
     let dur = e.duration_ms.map(format_duration).unwrap_or_default();
-    simple(8, &dur, &mono, p.fg_faint);
+    simple(COL_DURATION, &dur, mono, p.fg_faint);
 }
 
 /// What the table asks the dock to do.
@@ -384,6 +482,7 @@ pub fn show(
         model.take_view_trimmed();
         state.last_offset = 0.0;
         state.request = None;
+        state.seen = Seen::default();
         return out;
     }
 
@@ -399,10 +498,29 @@ pub fn show(
     }
     let expected = requested.unwrap_or(state.last_offset);
 
-    let cw = ui.fonts_mut(|f| f.glyph_width(&FontId::monospace(11.5), '0'));
-    let cols = column_spec(cw);
-    let width = outer.width().max(widgets::grid_min_width(&cols));
-    let edges = column_edges(&cols, width);
+    // The widest values of the rows in view and around them, kept while they grow (LOG-2).
+    let fonts = Fonts::of(ui);
+    let first_seen = ((state.last_offset / ROW_H).floor().max(0.0) as usize)
+        .saturating_sub(MEASURE_MARGIN)
+        .min(n);
+    let rows_seen =
+        ((state.viewport_h.max(ROW_H * 30.0) / ROW_H).ceil() as usize) + 2 * MEASURE_MARGIN;
+    state.seen = measure(
+        ui,
+        &fonts,
+        model,
+        conn,
+        first_seen..first_seen.saturating_add(rows_seen).min(n),
+        state.seen,
+    );
+    let heads = ColumnHeadings::new(
+        ui,
+        &HEADING_KEYS
+            .map(|k| t(k).into_owned())
+            .each_ref()
+            .map(String::as_str),
+    );
+    let (cols, width) = columns(ui, &fonts, &heads.widths(), state.seen, outer.width());
     let selected = model.selected();
 
     // Header on top, rows below in one two-way scroll area: the scroll bars stay inside the
@@ -454,8 +572,9 @@ pub fn show(
             let Some(e) = model.row(i) else { break };
             let rect = Rect::from_min_size(pos2(left, top + i as f32 * ROW_H), vec2(width, ROW_H));
             let is_hovered = hovered == Some(i);
-            let bg = if selected == Some(e.seq) {
-                Some(p.accent_soft)
+            let is_selected = selected == Some(e.seq);
+            let bg = if is_selected {
+                None
             } else if e.dir == LogDir::Error {
                 Some(p.err.gamma_multiply(if is_hovered { 0.12 } else { 0.07 }))
             } else if is_hovered {
@@ -463,7 +582,10 @@ pub fn show(
             } else {
                 None
             };
-            if let Some(bg) = bg {
+            if is_selected {
+                // COL-2: the faint accent tint and the accent bar at the left.
+                paint_selected_row(ui, rect);
+            } else if let Some(bg) = bg {
                 ui.painter().rect_filled(rect, 0.0, bg);
             }
             ui.painter().hline(
@@ -471,18 +593,18 @@ pub fn show(
                 rect.bottom() - 0.5,
                 Stroke::new(1.0, p.line.gamma_multiply(0.4)),
             );
-            paint_row(ui, p, rect, &edges, e, conn);
+            paint_row(ui, p, &fonts, rect, &cols, is_selected, e, conn);
             if is_hovered {
                 let col = area
                     .hover_pos()
                     .map(|p| p.x - rect.left())
-                    .and_then(|x| edges.iter().position(|(l, r)| x >= *l && x < *r));
+                    .and_then(|x| column_at(&cols, x));
                 tip = match col {
-                    Some(5) => e.char_uuid.as_ref().map(|u| match e.handle {
+                    Some(COL_CHAR) => e.char_uuid.as_ref().map(|u| match e.handle {
                         Some(h) => format!("{u} {}", format_handle(h)),
                         None => u.clone(),
                     }),
-                    Some(7) => e.message.clone(),
+                    Some(COL_MESSAGE) => e.message.clone(),
                     _ => None,
                 };
             }
@@ -496,7 +618,7 @@ pub fn show(
     ui.scope_builder(UiBuilder::new().max_rect(head_slot), |ui| {
         ui.set_clip_rect(head_slot.intersect(ui.clip_rect()));
         let head = Rect::from_min_size(head_slot.min - vec2(h_offset, 0.0), vec2(width, HEADER_H));
-        header_row(ui, p, head, &edges);
+        header_row(ui, p, head, &heads, &cols);
     });
     if let Some(seq) = v_out.inner {
         model.select_row(seq);
@@ -526,11 +648,7 @@ pub fn show(
     // "Jump to latest" while paused.
     if !model.autoscroll() {
         let label = t("log.jumpToLatest");
-        let galley_w = ui
-            .painter()
-            .layout_no_wrap(label.to_string(), FontId::proportional(12.0), p.fg)
-            .size()
-            .x;
+        let galley_w = text_width(ui, &label, TextStyle::Button);
         let w = galley_w + 8.0 + 19.0 + 8.0;
         let r = Rect::from_min_size(
             pos2(outer.right() - 16.0 - w, outer.bottom() - 8.0 - 22.0),
@@ -559,26 +677,88 @@ pub fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ui::ThemePreference;
+    use worker_ui::table::RowSelection;
+    use worker_ui::test_support::{contrast_ratio, run_frame};
 
+    fn ctx() -> egui::Context {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::theme::apply(&ctx, ThemePreference::Light);
+        ctx
+    }
+
+    /// Columns are COLUMN_GAP apart (LOG-2), as wide as their widest text rather than a share
+    /// of the width, and the message column takes what is left of a wide window.
     #[test]
-    fn columns_fill_the_width_with_minimums() {
-        let e = column_edges(&COLS, 1000.0);
-        assert_eq!(e[0], (0.0, 88.0));
-        assert!((e[8].1 - 1000.0).abs() < 0.01, "{e:?}");
-        let wide = column_edges(&COLS, 1600.0);
-        assert!((wide[8].1 - 1600.0).abs() < 0.01);
-        assert!(
-            wide[7].1 - wide[7].0 > wide[5].1 - wide[5].0,
-            "1.6fr > 0.9fr"
-        );
-        // Just above the minimum the columns still add up to the width (no overflow).
-        let tight = column_edges(&COLS, 800.0);
-        assert!((tight[8].1 - 800.0).abs() < 0.01, "{tight:?}");
-        let narrow = column_edges(&COLS, 500.0);
-        assert_eq!(narrow[5].1 - narrow[5].0, 80.0, "min width kept");
-        // Consolas-like 6.3 px glyphs keep the base widths; DejaVu's 6.9 px widen them.
-        assert_eq!(column_spec(6.0)[0].0, 88.0);
-        let wide_font = column_spec(6.93);
-        assert!(wide_font[0].0 >= 12.0 * 6.93 + 13.0 && wide_font[4].0 >= 17.0 * 6.93 + 13.0);
+    fn columns_keep_the_gap_and_the_message_takes_the_rest() {
+        let ctx = ctx();
+        let mut got = None;
+        run_frame(&ctx, |ui| {
+            let fonts = Fonts::of(ui);
+            let heads = ColumnHeadings::new(
+                ui,
+                &HEADING_KEYS
+                    .map(|k| t(k).into_owned())
+                    .each_ref()
+                    .map(String::as_str),
+            );
+            let hw = heads.widths();
+            let seen = Seen {
+                char_w: 90.0,
+                hex_w: 120.0,
+            };
+            got = Some((
+                columns(ui, &fonts, &hw, seen, 400.0),
+                columns(ui, &fonts, &hw, seen, 1600.0),
+                columns(ui, &fonts, &hw, seen, 1400.0),
+            ));
+        });
+        let ((narrow, narrow_w), (wide, wide_w), (mid, _)) = got.unwrap();
+        for cols in [&narrow, &wide] {
+            for i in 0..COL_COUNT - 1 {
+                let gap = cols.left(i + 1) - cols.right(i);
+                assert!((gap - COLUMN_GAP).abs() < 0.01, "column {i}: {gap}");
+            }
+        }
+        // Too narrow: the message column keeps its least width and the row is wider than the pane.
+        assert_eq!(narrow.width(COL_MESSAGE), MESSAGE_MIN);
+        assert!(narrow_w > 400.0);
+        // Wide: the rows fill the width, the others stay as wide as their values.
+        assert!((wide.right(COL_DURATION) + PAD_R - wide_w).abs() < 0.01);
+        assert_eq!(wide_w, 1600.0);
+        assert_eq!(wide.width(COL_CHAR), narrow.width(COL_CHAR));
+        assert!(wide.width(COL_MESSAGE) > mid.width(COL_MESSAGE));
+        // The duration is right-aligned with its heading.
+        assert_eq!(wide.align(COL_DURATION), Align::Max);
+        // A value wider than the cap does not widen the column further.
+        let capped = Seen {
+            char_w: 5000.0,
+            hex_w: 5000.0,
+        };
+        let mut c = None;
+        run_frame(&ctx, |ui| {
+            let fonts = Fonts::of(ui);
+            c = Some(columns(ui, &fonts, &[0.0; COL_COUNT], capped, 1600.0).0);
+        });
+        let c = c.unwrap();
+        assert_eq!(c.width(COL_CHAR), CHAR_MAX);
+        assert_eq!(c.width(COL_HEX), HEX_MAX);
+    }
+
+    /// COL-2: the selected row has an accent bar that is 3:1 against the row's tint.
+    #[test]
+    fn the_selected_row_bar_has_contrast() {
+        let ctx = ctx();
+        let mut bar = None;
+        run_frame(&ctx, |ui| {
+            let sel = RowSelection::of(ui);
+            bar = Some((sel.bar, sel.background));
+            let row = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, ROW_H));
+            let drawn = paint_selected_row(ui, row);
+            assert_eq!(drawn.left(), row.left());
+        });
+        let (bar, background) = bar.unwrap();
+        assert!(contrast_ratio(bar, background) >= 3.0);
     }
 }

@@ -1,7 +1,7 @@
 //! Filter popover of the log dock: role / direction / operation
 //! checkboxes. A group with nothing checked does not restrict.
 
-use eframe::egui::{self, FontId, RichText, Ui, vec2};
+use eframe::egui::{self, RichText, Ui, vec2};
 
 use crate::i18n::t;
 use crate::model::log::LogModel;
@@ -33,7 +33,7 @@ pub fn show(ui: &mut Ui, p: &Palette, model: &mut LogModel) {
             ui.set_width(420.0);
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
             let legend = |ui: &mut Ui, key: &str| {
-                ui.label(RichText::new(t(key)).size(12.0).strong().color(p.fg_muted));
+                ui.label(RichText::new(t(key)).strong().color(p.fg_muted));
             };
             let mut filter = model.filter().clone();
 
@@ -68,14 +68,14 @@ pub fn show(ui: &mut Ui, p: &Palette, model: &mut LogModel) {
                         rect.left_center(),
                         egui::Align2::LEFT_CENTER,
                         t(role_key(r)),
-                        FontId::proportional(12.0),
+                        egui::TextStyle::Body.resolve(ui.style()),
                         p.fg_faint,
                     );
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 12.0;
                         for op in log_ops(r) {
                             let mut on = has(&filter.ops, op);
-                            let text = RichText::new(op.as_str()).font(FontId::monospace(11.5));
+                            let text = RichText::new(op.as_str()).monospace();
                             if ui.checkbox(&mut on, text).changed() {
                                 toggle(&mut filter.ops, *op, on);
                             }
@@ -87,11 +87,7 @@ pub fn show(ui: &mut Ui, p: &Palette, model: &mut LogModel) {
             ui.separator();
             let mut reset = false;
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(t("log.filterHint"))
-                        .size(12.0)
-                        .color(p.fg_faint),
-                );
+                ui.label(RichText::new(t("log.filterHint")).color(p.fg_faint));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     reset = icons::button(
                         ui,

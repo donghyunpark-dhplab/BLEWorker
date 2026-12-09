@@ -2,12 +2,14 @@
 //! payloads, decoded advertisement, raw AD list.
 
 use ble_core::types::ConnectionState;
-use eframe::egui::{self, Align, CursorIcon, Layout, RichText, Sense, Stroke, Ui, vec2};
+use eframe::egui::{self, Align, CursorIcon, Layout, RichText, Sense, Stroke, TextStyle, Ui, vec2};
+use worker_ui::icons::ICON_SMALL;
+use worker_ui::widgets::FactsGrid;
 
 use super::adv_views::{beacon_view, decoded_advertisement, raw_ad_list};
 use super::bits::{
-    DisplayClass, address_type_key, adv_type_key, badge, class_badge, faint, format_interval,
-    icon_button, manufacturer_source_text, may_connect, mono, rssi_color,
+    DisplayClass, address_type_key, adv_type_key, badge, class_badge, faint, font, format_interval,
+    icon_button, manufacturer_source_text, may_connect, rssi_color,
 };
 use super::{ScanPage, chart, connection_state, copy_text};
 use crate::bridge::Bridge;
@@ -63,7 +65,7 @@ fn section(ui: &mut Ui, p: &Palette, state: &mut DetailState, s: Section, title:
     painter.rect_filled(rect, 0.0, p.surface_2);
     painter.hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, p.line));
     let color = if resp.hovered() { p.fg } else { p.fg_muted };
-    // `ChevronDown` / `ChevronRight` 13 px, `gap-1`, title.
+    // `ChevronDown` / `ChevronRight` small icon, `gap-1`, title.
     let chevron = if open {
         Icon::ChevronDown
     } else {
@@ -71,16 +73,16 @@ fn section(ui: &mut Ui, p: &Palette, state: &mut DetailState, s: Section, title:
     };
     icons::paint_at(
         painter,
-        egui::pos2(rect.left() + 8.0 + 6.5, rect.center().y),
-        13.0,
+        egui::pos2(rect.left() + 8.0 + ICON_SMALL / 2.0, rect.center().y),
+        ICON_SMALL,
         chevron,
         color,
     );
     painter.text(
-        egui::pos2(rect.left() + 8.0 + 13.0 + 4.0, rect.center().y),
+        egui::pos2(rect.left() + 8.0 + ICON_SMALL + 4.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(12.0),
+        font(painter, TextStyle::Body),
         color,
     );
     if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
@@ -89,25 +91,8 @@ fn section(ui: &mut Ui, p: &Palette, state: &mut DetailState, s: Section, title:
     state.is_open(s)
 }
 
-/// Label above value (`Stat`).
-fn stat(ui: &mut Ui, p: &Palette, label: &str, hover: Option<&str>, value: impl FnOnce(&mut Ui)) {
-    let r = ui
-        .vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.add(egui::Label::new(RichText::new(label).size(11.0).color(p.fg_faint)).truncate());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                value(ui);
-            });
-        })
-        .response;
-    if let Some(h) = hover {
-        r.on_hover_text(h);
-    }
-}
-
 fn mono_text(p: &Palette, s: impl Into<String>) -> RichText {
-    RichText::new(s.into()).font(mono(12.0)).color(p.fg)
+    RichText::new(s.into()).monospace().color(p.fg)
 }
 
 pub fn show(page: &mut ScanPage, ui: &mut Ui, p: &Palette, bridge: &Bridge, model: &mut Model) {
@@ -190,12 +175,12 @@ pub fn show_for(
                 None => (t("scan.unnamed").into_owned(), p.fg_faint),
             };
             ui.add(
-                egui::Label::new(RichText::new(name).size(14.0).strong().color(color)).truncate(),
+                egui::Label::new(RichText::new(name).heading().strong().color(color)).truncate(),
             );
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.add(
-                    egui::Label::new(RichText::new(&d.address).font(mono(12.0)).color(p.fg_muted))
+                    egui::Label::new(RichText::new(&d.address).monospace().color(p.fg_muted))
                         .selectable(true),
                 );
                 if icon_button(ui, Icon::Copy, &t("scan.detail.copyAddress"), true).clicked() {
@@ -294,11 +279,7 @@ pub fn show_for(
                     }
                 }
                 if raw && !d.connectable {
-                    ui.label(
-                        RichText::new(t("scan.detail.notConnectable"))
-                            .size(12.0)
-                            .color(p.fg_faint),
-                    );
+                    ui.label(RichText::new(t("scan.detail.notConnectable")).color(p.fg_faint));
                 }
             });
         });
@@ -364,7 +345,7 @@ pub fn show_for(
                             ui.set_width(ui.available_width());
                             ui.label(
                                 RichText::new(t("scan.raw.rebuilt"))
-                                    .size(12.0)
+                                    .small()
                                     .color(p.fg_faint),
                             );
                         });
@@ -406,6 +387,8 @@ pub fn show_for(
     }
 }
 
+/// The read-only values of the device in one `FactsGrid` (FRM-7): the names in one column and
+/// the values starting on one line beside them.
 fn summary(
     ui: &mut Ui,
     p: &Palette,
@@ -419,102 +402,120 @@ fn summary(
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let col_w = ((ui.available_width() - 24.0) / 3.0).max(60.0);
-            egui::Grid::new("scan_detail_summary")
-                .num_columns(3)
-                .spacing(vec2(12.0, 8.0))
-                .min_col_width(col_w)
-                .max_col_width(col_w)
-                .show(ui, |ui| {
-                    stat(ui, p, &t("scan.detail.rssi"), None, |ui| {
-                        ui.label(
-                            RichText::new(format!("{} dBm", d.rssi))
-                                .font(mono(12.0))
-                                .color(rssi_color(p, f64::from(d.rssi))),
-                        );
+            let names = [
+                t("scan.detail.rssi"),
+                t("scan.detail.rssiSmooth"),
+                t("scan.detail.rssiMax"),
+                t("scan.detail.distance"),
+                t("scan.detail.refPower"),
+                t("scan.detail.txPower"),
+                t("scan.detail.interval"),
+                t("scan.detail.packets"),
+                t("scan.detail.advType"),
+                t("scan.detail.firstSeen"),
+                t("scan.detail.lastSeen"),
+                t("scan.detail.connectable"),
+                t("scan.detail.manufacturer"),
+            ];
+            let name_refs: Vec<&str> = names.iter().map(|n| n.as_ref()).collect();
+            let name_w = FactsGrid::name_width_for(ui, &name_refs);
+            let value_w = (ui.available_width() - name_w - ui.spacing().item_spacing.x).max(60.0);
+            let grid = FactsGrid::new(name_w, value_w);
+            let unknown_hint = t("scan.limits.unknownHint");
+            let no_raw_hover = (!raw).then_some(unknown_hint.as_ref());
+            // A row; the name carries the tooltip, when there is one.
+            let row =
+                |ui: &mut Ui, name: &str, hover: Option<&str>, value: &mut dyn FnMut(&mut Ui)| {
+                    let r = grid.row(ui, name, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            value(ui);
+                        });
                     });
-                    stat(ui, p, &t("scan.detail.rssiSmooth"), None, |ui| {
-                        ui.label(mono_text(p, format!("{:.1} dBm", d.rssi_smooth)));
-                    });
-                    stat(ui, p, &t("scan.detail.rssiMax"), None, |ui| {
-                        ui.label(mono_text(p, format!("{} dBm", d.rssi_max)));
-                    });
-                    ui.end_row();
-                    stat(
+                    if let Some(h) = hover {
+                        r.name.on_hover_text(h);
+                    }
+                };
+            row(ui, &names[0], None, &mut |ui| {
+                ui.label(
+                    RichText::new(format!("{} dBm", d.rssi))
+                        .monospace()
+                        .color(rssi_color(p, f64::from(d.rssi))),
+                );
+            });
+            row(ui, &names[1], None, &mut |ui| {
+                ui.label(mono_text(p, format!("{:.1} dBm", d.rssi_smooth)));
+            });
+            row(ui, &names[2], None, &mut |ui| {
+                ui.label(mono_text(p, format!("{} dBm", d.rssi_max)));
+            });
+            row(
+                ui,
+                &names[3],
+                Some(&t("scan.detail.distanceHint")),
+                &mut |ui| {
+                    ui.label(mono_text(p, format!("≈ {}", format_distance(dist))));
+                },
+            );
+            let src = t(d.ref_power.source.label_key());
+            row(ui, &names[4], Some(&src), &mut |ui| {
+                ui.label(mono_text(p, format!("{p_ref} dBm")));
+                faint(ui, p, src.as_ref());
+            });
+            row(ui, &names[5], None, &mut |ui| {
+                let v = d
+                    .tx_power
+                    .map_or_else(|| "–".to_owned(), |v| format!("{v} dBm"));
+                ui.label(mono_text(p, v));
+            });
+            row(ui, &names[6], None, &mut |ui| {
+                ui.label(mono_text(p, format_interval(d.interval_ms)));
+            });
+            row(ui, &names[7], None, &mut |ui| {
+                ui.label(mono_text(p, d.adv_count.to_string()));
+                if d.scan_response_count > 0 {
+                    faint(
                         ui,
                         p,
-                        &t("scan.detail.distance"),
-                        Some(&t("scan.detail.distanceHint")),
-                        |ui| {
-                            ui.label(mono_text(p, format!("≈ {}", format_distance(dist))));
-                        },
+                        t_with(
+                            "scan.detail.inclScanResponses",
+                            &[("n", &d.scan_response_count.to_string())],
+                        ),
                     );
-                    let src = t(d.ref_power.source.label_key());
-                    stat(ui, p, &t("scan.detail.refPower"), Some(&src), |ui| {
-                        ui.label(mono_text(p, format!("{p_ref} dBm")));
-                        faint(ui, p, src.as_ref());
-                    });
-                    stat(ui, p, &t("scan.detail.txPower"), None, |ui| {
-                        let v = d
-                            .tx_power
-                            .map_or_else(|| "—".to_owned(), |v| format!("{v} dBm"));
-                        ui.label(mono_text(p, v));
-                    });
-                    ui.end_row();
-                    stat(ui, p, &t("scan.detail.interval"), None, |ui| {
-                        ui.label(mono_text(p, format_interval(d.interval_ms)));
-                    });
-                    stat(ui, p, &t("scan.detail.packets"), None, |ui| {
-                        ui.label(mono_text(p, d.adv_count.to_string()));
-                        if d.scan_response_count > 0 {
-                            faint(
-                                ui,
-                                p,
-                                t_with(
-                                    "scan.detail.inclScanResponses",
-                                    &[("n", &d.scan_response_count.to_string())],
-                                ),
-                            );
-                        }
-                    });
-                    let unknown_hint = t("scan.limits.unknownHint");
-                    let hover = (!raw).then_some(unknown_hint.as_ref());
-                    stat(ui, p, &t("scan.detail.advType"), hover, |ui| {
-                        // No raw PDU: the type is always "unknown" there; show "—" instead.
-                        let text = if raw {
-                            t(adv_type_key(d.adv_type))
-                        } else {
-                            "—".into()
-                        };
-                        ui.add(egui::Label::new(RichText::new(text).size(12.5).color(p.fg)).wrap());
-                    });
-                    ui.end_row();
-                    stat(ui, p, &t("scan.detail.firstSeen"), None, |ui| {
-                        ui.label(mono_text(p, format_time(d.first_seen)));
-                    });
-                    stat(ui, p, &t("scan.detail.lastSeen"), None, |ui| {
-                        ui.label(mono_text(p, format_time(d.last_seen)));
-                        faint(
-                            ui,
-                            p,
-                            t_with("scan.detail.ago", &[("age", &format_age(d.last_seen, now))]),
-                        );
-                    });
-                    stat(ui, p, &t("scan.detail.connectable"), hover, |ui| {
-                        let v = if !raw {
-                            "—".into()
-                        } else if d.connectable {
-                            t("common.yes")
-                        } else {
-                            t("common.no")
-                        };
-                        ui.label(RichText::new(v).size(12.5).color(p.fg));
-                    });
-                    ui.end_row();
-                });
+                }
+            });
+            row(ui, &names[8], no_raw_hover, &mut |ui| {
+                // No raw PDU: the type is always "unknown" there; show "–" instead.
+                let text = if raw {
+                    t(adv_type_key(d.adv_type))
+                } else {
+                    "–".into()
+                };
+                ui.add(egui::Label::new(RichText::new(text).color(p.fg)).wrap());
+            });
+            row(ui, &names[9], None, &mut |ui| {
+                ui.label(mono_text(p, format_time(d.first_seen)));
+            });
+            row(ui, &names[10], None, &mut |ui| {
+                ui.label(mono_text(p, format_time(d.last_seen)));
+                faint(
+                    ui,
+                    p,
+                    t_with("scan.detail.ago", &[("age", &format_age(d.last_seen, now))]),
+                );
+            });
+            row(ui, &names[11], no_raw_hover, &mut |ui| {
+                let v = if !raw {
+                    "–".into()
+                } else if d.connectable {
+                    t("common.yes")
+                } else {
+                    t("common.no")
+                };
+                ui.label(RichText::new(v).color(p.fg));
+            });
             if let (Some(m), Some(src)) = (&d.manufacturer, d.manufacturer_source) {
-                ui.add_space(8.0);
-                stat(ui, p, &t("scan.detail.manufacturer"), None, |ui| {
+                row(ui, &names[12], None, &mut |ui| {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         manufacturer_label(ui, p, m, src);
@@ -532,18 +533,16 @@ fn manufacturer_label(ui: &mut Ui, p: &Palette, m: &str, src: ManufacturerSource
         ui.spacing_mut().item_spacing.x = 4.0;
         let mut text = RichText::new(m).color(p.fg);
         if src.is_inferred() {
-            text = text.italics().size(12.5);
+            text = text.italics();
         } else if matches!(src, ManufacturerSource::CompanyId { known: false, .. }) {
-            text = text.font(mono(12.0));
-        } else {
-            text = text.size(12.5);
+            text = text.monospace();
         }
         ui.add(egui::Label::new(text).selectable(true))
             .on_hover_text(manufacturer_source_text(src));
         if src.is_inferred() {
             ui.label(
                 RichText::new(t("scan.mfg.inferredShort"))
-                    .size(10.5)
+                    .small()
                     .color(p.fg_faint),
             );
         }

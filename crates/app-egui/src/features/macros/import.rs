@@ -41,15 +41,15 @@ pub fn show(
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(
                 RichText::new(&m.file_name)
-                    .size(12.0)
                     .family(egui::FontFamily::Monospace)
                     .color(p.fg_muted),
             )
             .on_hover_text(&m.file_name);
             let count = m.accepted.len().to_string();
-            ui.label(
-                RichText::new(t_with("macros.import.summary", &[("count", &count)])).size(13.0),
-            );
+            ui.label(RichText::new(t_with(
+                "macros.import.summary",
+                &[("count", &count)],
+            )));
             if !m.accepted.is_empty() {
                 egui::Frame::NONE
                     .fill(p.surface_2)
@@ -64,14 +64,13 @@ pub fn show(
                                 for d in &m.accepted {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 4.0;
-                                        ui.label(RichText::new(&d.name).size(12.0));
+                                        ui.label(RichText::new(&d.name));
                                         let steps = d.steps.len().to_string();
                                         ui.label(
                                             RichText::new(format!(
                                                 "· {}",
                                                 t_with("macros.stepCount", &[("count", &steps)])
                                             ))
-                                            .size(12.0)
                                             .color(p.fg_faint),
                                         );
                                     });
@@ -85,12 +84,11 @@ pub fn show(
                         "macros.import.collisions",
                         &[("count", &collisions.to_string())],
                     ))
-                    .size(12.0)
                     .color(p.warn),
                 );
                 ui.checkbox(
                     &mut m.overwrite,
-                    RichText::new(t("macros.import.overwrite")).size(12.0),
+                    RichText::new(t("macros.import.overwrite")),
                 );
             }
             if !m.rejected.is_empty() {
@@ -105,7 +103,6 @@ pub fn show(
                                 "macros.import.rejected",
                                 &[("count", &m.rejected.len().to_string())],
                             ))
-                            .size(12.0)
                             .strong()
                             .color(p.warn),
                         );
@@ -138,7 +135,6 @@ pub fn show(
                                                 r.index + 1,
                                                 why.join("; ")
                                             ))
-                                            .size(12.0)
                                             .color(p.fg_muted),
                                         )
                                         .wrap(),

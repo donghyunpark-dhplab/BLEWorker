@@ -106,9 +106,7 @@ impl BeaconState {
                         ui.spacing_mut().item_spacing.y = 10.0;
                         ui.add(
                             egui::Label::new(
-                                RichText::new(t("peripheral.beacon.intro"))
-                                    .size(12.0)
-                                    .color(p.fg_muted),
+                                RichText::new(t("peripheral.beacon.intro")).color(p.fg_muted),
                             )
                             .wrap(),
                         );
@@ -137,7 +135,6 @@ impl BeaconState {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(t("peripheral.beacon.title"))
-                        .size(12.0)
                         .strong()
                         .color(p.fg_muted),
                 );
@@ -203,7 +200,7 @@ impl BeaconState {
                         }
                         let (kind, label, icon) = if running {
                             (
-                                ButtonKind::Danger,
+                                ButtonKind::Default,
                                 t("peripheral.beacon.stop"),
                                 Icon::Square,
                             )
@@ -229,7 +226,7 @@ impl BeaconState {
             if changed {
                 ui.label(
                     RichText::new(t("peripheral.beacon.restartHint"))
-                        .size(11.0)
+                        .small()
                         .color(p.warn),
                 );
             }
@@ -253,7 +250,6 @@ impl BeaconState {
         section(ui, p, |ui| {
             ui.label(
                 RichText::new(t("peripheral.beacon.ibeacon"))
-                    .size(12.0)
                     .strong()
                     .color(p.fg_muted),
             );
@@ -277,7 +273,7 @@ impl BeaconState {
                     if err == Some(IBeaconError::Uuid) {
                         ui.label(
                             RichText::new(t("peripheral.beacon.ibUuidInvalid"))
-                                .size(11.0)
+                                .small()
                                 .color(p.err),
                         );
                     }
@@ -309,12 +305,16 @@ impl BeaconState {
                     &t("peripheral.beacon.measuredPower"),
                     Some(&t("peripheral.beacon.measuredPowerHint")),
                     |ui| {
-                        ed::num_field(
-                            ui,
-                            "ib_power",
-                            &mut self.ib.measured_power,
-                            num(err == Some(IBeaconError::Power)),
-                        );
+                        // FRM-3: the unit after the field, not in the label.
+                        ui.horizontal(|ui| {
+                            ed::num_field(
+                                ui,
+                                "ib_power",
+                                &mut self.ib.measured_power,
+                                num(err == Some(IBeaconError::Power)),
+                            );
+                            ui.weak(t("common.unit_dbm"));
+                        });
                     },
                 );
                 ui.vertical(|ui| {
@@ -333,7 +333,6 @@ impl BeaconState {
                 ui.label(
                     RichText::new(format!("{} · {data}", format_company_id(APPLE_COMPANY_ID)))
                         .monospace()
-                        .size(11.0)
                         .color(p.fg_muted),
                 );
             }

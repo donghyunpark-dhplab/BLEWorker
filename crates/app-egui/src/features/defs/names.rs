@@ -172,7 +172,6 @@ pub fn show(
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(builtin.unwrap_or_default())
-                                            .size(12.0)
                                             .color(p.fg_muted),
                                     )
                                     .truncate(),
@@ -217,7 +216,7 @@ fn header_row(ui: &mut Ui, p: &Palette) {
                 let head = |ui: &mut Ui, text: String, w: f32| {
                     ui.allocate_ui(vec2(w, 18.0), |ui| {
                         ui.set_min_size(vec2(w, 18.0));
-                        ui.label(RichText::new(text).size(11.0).strong().color(p.fg_muted));
+                        ui.label(RichText::new(text).small().strong().color(p.fg_muted));
                     });
                 };
                 head(ui, t("defs.names.colKind").into_owned(), COL_KIND - 10.0);

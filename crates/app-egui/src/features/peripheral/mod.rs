@@ -32,6 +32,7 @@ use crate::toast;
 use crate::widgets;
 use crate::widgets::editor::{self as ed, Confirmed, Draft, FieldStyle};
 use crate::widgets::icons::{self, ButtonKind, Icon};
+use worker_ui::icons::{ICON_SMALL, ICON_XLARGE};
 
 const LIST_MIN_WIDTH: f32 = 180.0;
 const LIST_MAX_WIDTH: f32 = 420.0;
@@ -49,11 +50,11 @@ pub(super) fn compact_empty(ui: &mut Ui, title: &str, hint: Option<&str>) {
     ui.vertical_centered(|ui| {
         ui.add_space(14.0);
         // `EmptyState` without `icon`: lucide Inbox.
-        icons::show(ui, Icon::Inbox, icons::size::EMPTY_STATE, p.fg_faint);
+        icons::show(ui, Icon::Inbox, ICON_XLARGE, p.fg_faint);
         ui.add_space(4.0);
-        ui.label(RichText::new(title).size(13.0).color(p.fg_muted));
+        ui.label(RichText::new(title).color(p.fg_muted));
         if let Some(hint) = hint {
-            ui.label(RichText::new(hint).size(12.0).color(p.fg_faint));
+            ui.label(RichText::new(hint).color(p.fg_faint));
         }
         ui.add_space(14.0);
     });
@@ -77,7 +78,7 @@ pub(super) fn dice_button(ui: &mut Ui, label: &str) -> egui::Response {
             Stroke::new(1.0, p.line_strong),
             egui::StrokeKind::Inside,
         );
-        icons::paint_at(painter, rect.center(), icons::size::SM, Icon::Dices, p.fg);
+        icons::paint_at(painter, rect.center(), ICON_SMALL, Icon::Dices, p.fg);
     }
     resp.on_hover_text(label)
 }
@@ -375,7 +376,6 @@ impl PeripheralPage {
             |ui| {
                 ui.label(
                     RichText::new(t("peripheral.title"))
-                        .size(12.0)
                         .strong()
                         .color(p.fg_muted),
                 );
@@ -397,7 +397,7 @@ impl PeripheralPage {
                 if running {
                     stop = icons::button(
                         ui,
-                        ButtonKind::Danger,
+                        ButtonKind::Default,
                         Some(if busy {
                             Icon::LoaderCircle
                         } else {
@@ -413,12 +413,14 @@ impl PeripheralPage {
         if stop {
             self.stop_server(bridge);
         }
-        notice::limitations(ui, &p, info.as_ref());
+        // NTC-1: a blocking band (no adapter, no peripheral role, radio off) comes first; the
+        // folded information band about the platform's limits after it.
         if unsupported {
             notice::unsupported(ui, &p, info.as_ref().is_some_and(|a| !a.available));
         } else if radio_off {
             notice::radio_off(ui, &p);
         }
+        notice::limitations(ui, info.as_ref());
         let dot = |on: bool| on.then(|| "●".to_owned());
         let tabs = [
             (
@@ -432,7 +434,7 @@ impl PeripheralPage {
                 dot(beacon_running),
             ),
         ];
-        if let Some(tab) = ed::tab_bar(ui, self.page_tab, &tabs) {
+        if let Some(tab) = ed::tab_bar(ui, "peripheral_page_view", self.page_tab, &tabs) {
             self.page_tab = tab;
         }
 
@@ -497,7 +499,7 @@ impl PeripheralPage {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(t("peripheral.profiles"))
-                            .size(11.0)
+                            .small()
                             .strong()
                             .color(p.fg_muted),
                     );
@@ -624,7 +626,7 @@ impl PeripheralPage {
                         if running {
                             stop = icons::button(
                                 ui,
-                                ButtonKind::Danger,
+                                ButtonKind::Default,
                                 Some(if busy {
                                     Icon::LoaderCircle
                                 } else {
@@ -665,18 +667,21 @@ impl PeripheralPage {
                             &t("common.save"),
                             dirty && errors == 0 && !saving,
                         );
-                        if errors > 0 {
-                            save_btn
-                                .clone()
-                                .on_hover_text(t("peripheral.fixErrors").as_ref());
-                        }
+                        let save_btn = widgets::why_disabled(
+                            save_btn,
+                            widgets::save_blocked(dirty, errors, saving).as_deref(),
+                        );
                         save = save_btn.clicked();
-                        revert = icons::button(
+                        let revert_btn = icons::button(
                             ui,
                             ButtonKind::Default,
                             Some(Icon::RotateCcw),
                             &t("peripheral.revert"),
                             dirty,
+                        );
+                        revert = widgets::why_disabled(
+                            revert_btn,
+                            widgets::revert_blocked(dirty).as_deref(),
                         )
                         .clicked();
                         // Medium icon button.
@@ -701,7 +706,7 @@ impl PeripheralPage {
             notice::banner(ui, p.info, |ui| {
                 ui.label(
                     RichText::new(t("peripheral.editWhileRunning"))
-                        .size(11.0)
+                        .small()
                         .color(p.info),
                 );
             });
@@ -712,7 +717,7 @@ impl PeripheralPage {
                         "peripheral.otherRunning",
                         &[("name", &running_name)],
                     ))
-                    .size(11.0)
+                    .small()
                     .color(p.info),
                 );
             });
@@ -736,7 +741,7 @@ impl PeripheralPage {
                 running_is_selected.then(|| "●".to_owned()),
             ),
         ];
-        if let Some(tab) = ed::tab_bar(ui, self.editor_tab, &tabs) {
+        if let Some(tab) = ed::tab_bar(ui, "peripheral_editor_view", self.editor_tab, &tabs) {
             self.editor_tab = tab;
         }
 
@@ -893,7 +898,7 @@ fn list_row(
     let g = ed::elided(
         painter,
         &name,
-        egui::FontId::proportional(13.0),
+        egui::TextStyle::Body.resolve(ui.style()),
         p.fg,
         (right - rect.left() - 10.0).max(20.0),
     );
@@ -909,7 +914,7 @@ fn list_row(
     let g = ed::elided(
         painter,
         &sub,
-        egui::FontId::proportional(11.0),
+        egui::TextStyle::Small.resolve(ui.style()),
         p.fg_muted,
         rect.width() - 20.0,
     );

@@ -14,6 +14,7 @@ use crate::theme::Palette;
 use crate::widgets;
 use crate::widgets::editor::{self, Confirmed, FieldStyle};
 use crate::widgets::icons::{self, ButtonKind, Icon};
+use worker_ui::toolbar::{Block, toolbar};
 
 const LIST_MIN_WIDTH: f32 = 180.0;
 const LIST_MAX_WIDTH: f32 = 420.0;
@@ -88,7 +89,7 @@ fn list(
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(t("defs.parsers.list"))
-                        .size(11.0)
+                        .small()
                         .strong()
                         .color(p.fg_muted),
                 );
@@ -137,7 +138,7 @@ fn list(
                         crate::model::defs::uuid_display_name(c, Some(GattNameKind::Characteristic))
                             .map_or_else(|| short_uuid(c), |n| n.into_owned())
                     }
-                    None if parser.char_uuid.is_empty() => "—".to_owned(),
+                    None if parser.char_uuid.is_empty() => "–".to_owned(),
                     None => parser.char_uuid.clone(),
                 };
                 let selected = selected_id == Some(parser.id.as_str());
@@ -171,7 +172,11 @@ fn list_row(
     );
     let mut right = rect.right() - 10.0;
     if errors > 0 {
-        let g = painter.layout_no_wrap(errors.to_string(), egui::FontId::proportional(11.0), p.err);
+        let g = painter.layout_no_wrap(
+            errors.to_string(),
+            egui::TextStyle::Small.resolve(ui.style()),
+            p.err,
+        );
         let w = g.size().x + 12.0;
         let br = egui::Rect::from_min_size(egui::pos2(right - w, rect.top() + 6.0), vec2(w, 16.0));
         painter.rect(
@@ -196,7 +201,7 @@ fn list_row(
     let g = editor::elided(
         painter,
         &name,
-        egui::FontId::proportional(13.0),
+        egui::TextStyle::Body.resolve(ui.style()),
         p.fg,
         right - rect.left() - 10.0,
     );
@@ -204,7 +209,7 @@ fn list_row(
     let g = editor::elided(
         painter,
         sub,
-        egui::FontId::monospace(11.0),
+        egui::TextStyle::Monospace.resolve(ui.style()),
         p.fg_muted,
         rect.width() - 20.0,
     );
@@ -243,61 +248,87 @@ fn editor_pane(
                 .inner_margin(egui::Margin::same(12))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 12.0;
-                        let name_issues = issues_at(issues, &format!("{path}.name"));
-                        editor::labeled(ui, &t("defs.parsers.name"), None, |ui| {
-                            editor::text_field(
-                                ui,
-                                &mut parser.name,
-                                FieldStyle::default()
-                                    .width(224.0)
-                                    .invalid(name_issues.iter().any(|i| i.is_error())),
-                            );
-                            editor::issue_text(ui, name_issues, describe);
-                        });
-                        let uuid_issues = issues_at(issues, &format!("{path}.charUuid"));
-                        editor::labeled(ui, &t("defs.parsers.charUuid"), None, |ui| {
-                            editor::uuid_field(
-                                ui,
-                                &mut parser.char_uuid,
-                                Some(GattNameKind::Characteristic),
-                                false,
-                                FieldStyle::default()
-                                    .width(352.0)
-                                    .hint("2A19 / 6e400003-b5a3-f393-e0a9-e50e24dcca9e"),
-                            );
-                            editor::issue_text(ui, uuid_issues, describe);
-                        });
-                        editor::labeled(ui, &t("defs.parsers.endian"), None, |ui| {
-                            let items = [
-                                (Endian::Le, t("defs.parsers.endianLe").into_owned()),
-                                (Endian::Be, t("defs.parsers.endianBe").into_owned()),
-                            ];
-                            editor::select(
-                                ui,
-                                ("parser_endian", &parser.id),
-                                &mut parser.endian,
-                                &items,
-                                160.0,
-                                true,
-                            );
-                        });
-                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                            ui.add_space(0.0);
-                            // Medium icon button.
-                            delete =
-                                icons::icon_button_md(ui, Icon::Trash2, &t("common.delete"), false)
-                                    .clicked();
-                            duplicate = icons::icon_button_md(
-                                ui,
-                                Icon::Copy,
-                                &t("defs.parsers.duplicate"),
-                                false,
-                            )
-                            .clicked();
-                        });
-                    });
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    let name_issues = issues_at(issues, &format!("{path}.name"));
+                    let uuid_issues = issues_at(issues, &format!("{path}.charUuid"));
+                    // SPC-1 (N1): name, UUID and endianness wrap by group on a narrow pane, and
+                    // the copy and delete buttons keep the right end of a row of their own, so
+                    // they never overlap the endianness box.
+                    toolbar(
+                        ui,
+                        ("parser_head", &parser.id),
+                        &[false, false, false],
+                        &[false],
+                        |ui, block, group| match (block, group) {
+                            (Block::Left, 0) => crate::widgets::fixed_width(ui, 224.0, |ui| {
+                                editor::labeled(ui, &t("defs.parsers.name"), None, |ui| {
+                                    editor::text_field(
+                                        ui,
+                                        &mut parser.name,
+                                        FieldStyle::default()
+                                            .width(224.0)
+                                            .invalid(name_issues.iter().any(|i| i.is_error())),
+                                    );
+                                    editor::issue_text(ui, name_issues.iter().copied(), describe);
+                                });
+                            }),
+                            (Block::Left, 1) => crate::widgets::fixed_width(ui, 352.0, |ui| {
+                                editor::labeled(ui, &t("defs.parsers.charUuid"), None, |ui| {
+                                    editor::uuid_field(
+                                        ui,
+                                        &mut parser.char_uuid,
+                                        Some(GattNameKind::Characteristic),
+                                        false,
+                                        FieldStyle::default()
+                                            .width(352.0)
+                                            .hint("2A19 / 6e400003-b5a3-f393-e0a9-e50e24dcca9e"),
+                                    );
+                                    editor::issue_text(ui, uuid_issues.iter().copied(), describe);
+                                });
+                            }),
+                            (Block::Left, _) => {
+                                editor::labeled(ui, &t("defs.parsers.endian"), None, |ui| {
+                                    let items = [
+                                        (Endian::Le, t("defs.parsers.endianLe").into_owned()),
+                                        (Endian::Be, t("defs.parsers.endianBe").into_owned()),
+                                    ];
+                                    editor::select(
+                                        ui,
+                                        ("parser_endian", &parser.id),
+                                        &mut parser.endian,
+                                        &items,
+                                        160.0,
+                                        true,
+                                    );
+                                });
+                            }
+                            (Block::Right, _) => {
+                                // Level with the fields, under the labels' line.
+                                ui.vertical(|ui| {
+                                    ui.add_space(
+                                        ui.text_style_height(&egui::TextStyle::Small) + 2.0,
+                                    );
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        duplicate = icons::icon_button_md(
+                                            ui,
+                                            Icon::Copy,
+                                            &t("defs.parsers.duplicate"),
+                                            false,
+                                        )
+                                        .clicked();
+                                        delete = icons::icon_button_md(
+                                            ui,
+                                            Icon::Trash2,
+                                            &t("common.delete"),
+                                            false,
+                                        )
+                                        .clicked();
+                                    });
+                                });
+                            }
+                        },
+                    );
                     let hint = if parser.ops.is_empty() {
                         t("defs.parsers.opsAll")
                     } else {
@@ -305,7 +336,7 @@ fn editor_pane(
                     };
                     editor::labeled(ui, &t("defs.parsers.ops"), Some(&hint), |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                            ui.spacing_mut().item_spacing = vec2(12.0, 4.0);
                             for op in VALUE_OPS {
                                 let on = parser.ops.contains(&op);
                                 if editor::toggle_chip(ui, on, op.as_str(), None).clicked() {
@@ -330,7 +361,7 @@ fn editor_pane(
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new(t("defs.parsers.fields"))
-                            .size(11.0)
+                            .small()
                             .strong()
                             .color(p.fg_muted),
                     );

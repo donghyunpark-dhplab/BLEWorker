@@ -177,10 +177,6 @@ impl ConnModel {
             .is_some_and(|c| c.state == ConnectionState::Connected)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.connections.is_empty()
-    }
-
     /// (connected, connecting)
     pub fn counts(&self) -> (usize, usize) {
         let connected = self

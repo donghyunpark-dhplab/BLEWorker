@@ -13,8 +13,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, FontId, Id, Layout, Response, RichText, Sense, Stroke, Ui,
-    vec2,
+    self, Align, Color32, FontId, Id, Layout, Response, RichText, Sense, Stroke, Ui, vec2,
 };
 
 use crate::i18n::t;
@@ -26,7 +25,8 @@ use crate::model::editor::issues::Issue;
 use crate::model::editor::uuid_input::parse_uuid_input;
 use crate::names::GattNameKind;
 use crate::theme::{self, Palette};
-use crate::widgets::icons::{self, ButtonKind};
+use crate::widgets::icons;
+use worker_ui::widgets::{Choice, segmented};
 
 /// What egui accepts as an id source.
 pub trait Salt: Hash + Debug {}
@@ -44,10 +44,10 @@ pub fn labeled<R>(
     let p = theme::current(ui.ctx());
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
-        ui.label(RichText::new(label).size(11.0).strong().color(p.fg_muted));
+        ui.label(RichText::new(label).small().strong().color(p.fg_muted));
         let r = content(ui);
         if let Some(hint) = hint {
-            ui.label(RichText::new(hint).size(11.0).color(p.fg_faint));
+            ui.label(RichText::new(hint).small().color(p.fg_faint));
         }
         r
     })
@@ -68,14 +68,14 @@ pub fn issue_text<'a>(
             first = false;
         }
         let color = if i.is_error() { p.err } else { p.warn };
-        ui.add(egui::Label::new(RichText::new(describe(i)).size(11.0).color(color)).wrap());
+        ui.add(egui::Label::new(RichText::new(describe(i)).small().color(color)).wrap());
     }
 }
 
 /// Small muted text (counts, hints).
 pub fn faint(ui: &mut Ui, text: &str) {
     let p = theme::current(ui.ctx());
-    ui.label(RichText::new(text).size(11.0).color(p.fg_faint));
+    ui.label(RichText::new(text).small().color(p.fg_faint));
 }
 
 // ───────────────────────────── inputs ─────────────────────────────
@@ -161,7 +161,7 @@ pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> Resp
                 .desired_width(style.width.unwrap_or_else(|| ui.available_width()))
                 .margin(egui::Margin::symmetric(6, 3));
             if style.mono {
-                edit = edit.font(FontId::monospace(12.0));
+                edit = edit.font(egui::TextStyle::Monospace);
             }
             ui.add_enabled(style.enabled, edit)
         })
@@ -217,8 +217,7 @@ pub fn uuid_field(
             && let Some(name) = uuid_display_name(uuid, name_kind)
         {
             ui.add(
-                egui::Label::new(RichText::new(name.as_ref()).size(11.0).color(p.fg_muted))
-                    .truncate(),
+                egui::Label::new(RichText::new(name.as_ref()).small().color(p.fg_muted)).truncate(),
             );
         }
     });
@@ -255,7 +254,7 @@ pub fn hex_field(
         if show_length && let Some(n) = &norm {
             ui.label(
                 RichText::new(format!("{} B", n.len() / 2))
-                    .size(11.0)
+                    .small()
                     .color(p.fg_faint),
             );
         }
@@ -290,7 +289,7 @@ pub fn pattern_field(
             ui.add(
                 egui::Label::new(
                     RichText::new(t(&format!("{issue_prefix}.{}", code.issue_code())))
-                        .size(11.0)
+                        .small()
                         .color(p.err),
                 )
                 .wrap(),
@@ -434,71 +433,15 @@ pub fn int_field(ui: &mut Ui, id_salt: impl Salt, value: &mut f64, style: FieldS
 
 // ───────────────────────────── chips, toggles, selects ─────────────────────────────
 
-/// Compact on/off chip (property flags, ops filter).
+/// One of several boxes that can be on together (characteristic properties, parser ops): a
+/// check box, not a chip (decision 4-1). Returns its response; `clicked()` means it flipped.
 pub fn toggle_chip(ui: &mut Ui, active: bool, text: &str, tooltip: Option<&str>) -> Response {
-    let p = theme::current(ui.ctx());
-    let font = FontId::proportional(11.0);
-    let color = if active { p.accent } else { p.fg_muted };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
-    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 12.0, 20.0), Sense::click());
-    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if ui.is_rect_visible(rect) {
-        let (fill, stroke, text_color) = if active {
-            (p.accent_soft, p.accent.gamma_multiply(0.6), p.accent)
-        } else if resp.hovered() {
-            (p.surface, p.line_strong, p.fg)
-        } else {
-            (p.surface, p.line_strong, p.fg_muted)
-        };
-        ui.painter().rect(
-            rect,
-            CornerRadius::same(2),
-            fill,
-            Stroke::new(1.0, stroke),
-            egui::StrokeKind::Inside,
-        );
-        ui.painter()
-            .galley(rect.center() - galley.size() / 2.0, galley, text_color);
-    }
+    let mut on = active;
+    let resp = ui.checkbox(&mut on, text);
     match tooltip {
         Some(tip) => resp.on_hover_text(tip),
         None => resp,
     }
-}
-
-/// On/off switch with a text next to it (`Toggle`). Returns `true` when flipped.
-pub fn toggle(ui: &mut Ui, value: &mut bool, label: &str) -> bool {
-    let p = theme::current(ui.ctx());
-    let mut flipped = false;
-    ui.horizontal(|ui| {
-        let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 16.0), Sense::click());
-        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if resp.clicked() {
-            *value = !*value;
-            flipped = true;
-        }
-        let on = *value;
-        let painter = ui.painter();
-        painter.rect(
-            rect,
-            CornerRadius::same(8),
-            if on { p.accent } else { p.surface_3 },
-            Stroke::new(1.0, if on { p.accent } else { p.line_strong }),
-            egui::StrokeKind::Inside,
-        );
-        let knob_x = if on {
-            rect.right() - 8.0
-        } else {
-            rect.left() + 8.0
-        };
-        painter.circle_filled(
-            egui::pos2(knob_x, rect.center().y),
-            5.5,
-            if on { p.accent_fg } else { p.fg_muted },
-        );
-        ui.label(RichText::new(label).size(12.0).color(p.fg));
-    });
-    flipped
 }
 
 /// Drop-down list. Returns `true` when another item was picked.
@@ -567,7 +510,7 @@ pub fn modal_title(ui: &mut Ui, title: &str) -> bool {
         let close = icons::icon_button(ui, icons::Icon::X, &t("common.close"), false).clicked();
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.add(
-                egui::Label::new(RichText::new(title).size(14.0).strong().color(p.fg)).truncate(),
+                egui::Label::new(RichText::new(title).heading().strong().color(p.fg)).truncate(),
             );
         });
         close
@@ -596,40 +539,27 @@ pub fn confirm_dialog(
     confirm_label: &str,
     danger: bool,
 ) -> Option<Confirmed> {
-    let p = theme::current(ctx);
-    let (out, closed) = modal(ctx, id_salt, 380.0, title, |ui| {
-        let mut out = None;
-        ui.add(egui::Label::new(RichText::new(message).size(13.0).color(p.fg_muted)).wrap());
-        modal_footer(ui, |ui| {
-            let kind = if danger {
-                ButtonKind::Danger
-            } else {
-                ButtonKind::Primary
-            };
-            if icons::button(ui, kind, None, confirm_label, true).clicked() {
-                out = Some(Confirmed::Yes);
-            }
-            if icons::button(ui, ButtonKind::Default, None, &t("common.cancel"), true).clicked() {
-                out = Some(Confirmed::No);
-            }
-        });
-        out
-    });
-    out.or(closed.then_some(Confirmed::No))
+    use worker_ui::dialog::{Answer, ConfirmFocus, ConfirmTexts, confirm_with_focus};
+    // No red "danger" look (decision ④-2): the action is the primary button, and the window
+    // opens with the focus on [Cancel] so Enter does not confirm by accident.
+    let _ = danger;
+    let cancel = t("common.cancel");
+    let texts = ConfirmTexts {
+        title,
+        text: message,
+        primary: confirm_label,
+        cancel: &cancel,
+    };
+    confirm_with_focus(ctx, id_salt, &texts, ConfirmFocus::Cancel)
+        .answer
+        .map(|a| match a {
+            Answer::Primary => Confirmed::Yes,
+            Answer::Cancel => Confirmed::No,
+        })
 }
 
-/// Small bordered label (`Badge`).
-pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
-    egui::Frame::NONE
-        .fill(color.gamma_multiply(0.12))
-        .stroke(Stroke::new(1.0, color.gamma_multiply(0.5)))
-        .corner_radius(CornerRadius::same(2))
-        .inner_margin(egui::Margin::symmetric(6, 1))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).size(11.0).color(color))
-        })
-        .response
-}
+/// Small tinted label: the app's one badge (`widgets::badge`).
+pub use crate::widgets::badge;
 
 /// Filled dot (`StatusDot`).
 pub fn status_dot(ui: &mut Ui, color: Color32) {
@@ -670,77 +600,40 @@ pub fn page_header(ui: &mut Ui, title: impl FnOnce(&mut Ui), actions: impl FnOnc
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
 }
 
-/// Underlined tab bar (`Tabs`); an item may carry a count badge. Returns the picked tab.
+/// Fixed views of a page as a segment control (`worker_ui::widgets::segmented`, SEG-1..3 and
+/// U-36): the chosen view is filled with the accent, the cells are as wide as the widest label.
+/// An item may carry a count (or a mark), written after its label. Returns the picked view.
 pub fn tab_bar<T: Copy + PartialEq>(
     ui: &mut Ui,
+    id_salt: impl Salt,
     value: T,
     items: &[(T, String, Option<String>)],
 ) -> Option<T> {
     let p = theme::current(ui.ctx());
-    let mut picked = None;
+    let texts: Vec<String> = items
+        .iter()
+        .map(|(_, label, count)| match count {
+            Some(c) => format!("{label} {c}"),
+            None => label.clone(),
+        })
+        .collect();
+    let choices: Vec<Choice<'_, T>> = items
+        .iter()
+        .zip(&texts)
+        .map(|((id, _, _), text)| Choice::new(*id, text.as_str()))
+        .collect();
+    let mut current = value;
     egui::Frame::NONE
         .fill(p.surface)
-        .inner_margin(egui::Margin::symmetric(4, 0))
+        .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.horizontal(|ui| {
-                for (id, label, badge_text) in items {
-                    let active = *id == value;
-                    let color = if active { p.fg } else { p.fg_muted };
-                    let font = FontId::proportional(13.0);
-                    let galley = ui.painter().layout_no_wrap(label.clone(), font, color);
-                    let badge_galley = badge_text.as_ref().map(|b| {
-                        ui.painter().layout_no_wrap(
-                            b.clone(),
-                            FontId::proportional(11.0),
-                            p.fg_muted,
-                        )
-                    });
-                    let badge_w = badge_galley.as_ref().map_or(0.0, |g| g.size().x + 14.0);
-                    let w = galley.size().x + 20.0 + badge_w;
-                    let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
-                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if resp.hovered() && !active {
-                        ui.painter()
-                            .rect_filled(rect, 0.0, p.surface_2.gamma_multiply(0.6));
-                    }
-                    ui.painter().galley(
-                        egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0),
-                        galley.clone(),
-                        color,
-                    );
-                    if let Some(bg) = badge_galley {
-                        let bx = rect.left() + 10.0 + galley.size().x + 6.0;
-                        let br = egui::Rect::from_min_size(
-                            egui::pos2(bx, rect.center().y - 8.0),
-                            vec2(bg.size().x + 8.0, 16.0),
-                        );
-                        ui.painter()
-                            .rect_filled(br, CornerRadius::same(8), p.surface_3);
-                        ui.painter().galley(
-                            egui::pos2(br.left() + 4.0, br.center().y - bg.size().y / 2.0),
-                            bg,
-                            p.fg_muted,
-                        );
-                    }
-                    if active {
-                        ui.painter().hline(
-                            rect.x_range(),
-                            rect.bottom() - 1.0,
-                            Stroke::new(2.0, p.accent),
-                        );
-                    }
-                    if resp.clicked() && !active {
-                        picked = Some(*id);
-                    }
-                }
-            });
+            segmented(ui, id_salt, &mut current, &choices);
         });
     let r = ui.min_rect();
     ui.painter()
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
-    picked
+    (current != value).then_some(current)
 }
 
 /// Row background for an item with validation problems / the active item (lists).

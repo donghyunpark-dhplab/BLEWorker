@@ -3,126 +3,92 @@
 //! the detail. Failures are never swallowed.
 
 use ble_core::CoreError;
-use eframe::egui::{self, Align2, CornerRadius, RichText, Sense, Stroke, Ui, vec2};
+use eframe::egui;
+use worker_ui::toast::{ToastLevel, ToastTexts, Toasts};
 
-use crate::i18n::{describe_error, error_title, t};
+use crate::i18n::{error_title, t};
 use crate::model::toast::{ToastKind, ToastModel};
-use crate::theme;
-use crate::widgets::icons::{self, Icon};
 
-/// Error toast. Without `title`: title = translated code, detail = message. With `title`
-/// (e.g. "Could not start the scan"): detail = translated code + message.
+/// Error toast, the app's words first and the backend's English `message` last, small and
+/// dimmed (TST-1, decision 4-4). Without `title`: title = translated code, detail = message.
+/// With `title` (e.g. "Could not start the scan"): hint = translated code, detail = message.
 pub fn push_error(toasts: &mut ToastModel, err: &CoreError, title: Option<String>, now: f64) {
     tracing::warn!(code = err.code.as_str(), message = %err.message, context = ?title, "error shown to user");
-    let (title, detail) = match title {
-        Some(title) => (title, Some(describe_error(err))),
-        None => (error_title(err), Some(err.message.clone())),
+    let (title, hint) = match title {
+        Some(title) => (title, Some(error_title(err))),
+        None => (error_title(err), None),
     };
-    toasts.push(ToastKind::Error, title, detail, now);
+    toasts.push_with_hint(
+        ToastKind::Error,
+        title,
+        hint,
+        Some(err.message.clone()),
+        now,
+    );
 }
 
-/// Draws the toasts bottom-right above the status bar and schedules the repaint that expires them.
-pub fn show(ctx: &egui::Context, toasts: &mut ToastModel, bottom_offset: f32) {
+/// Moves the toasts queued in `inbox` (the model's queue, filled by the screens) to `stack`
+/// (`worker_ui::toast::Toasts`, TST-2) and draws the stack bottom-right, `bottom_inset` above the
+/// window's bottom edge (the status bar). The stack runs the timers (4 s, errors 8 s), pauses
+/// them while the pointer is over a toast, and schedules the repaint that expires them.
+pub fn show(ctx: &egui::Context, inbox: &mut ToastModel, stack: &mut Toasts, bottom_inset: f32) {
     let now = ctx.input(|i| i.time);
-    if let Some(next) = toasts.expire(now) {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.0)));
+    // Drops what already ran out in the queue itself (nothing waits there for long).
+    inbox.expire(now);
+    for toast in inbox.toasts().to_vec() {
+        let level = match toast.kind {
+            ToastKind::Info => ToastLevel::Info,
+            ToastKind::Success => ToastLevel::Success,
+            ToastKind::Warn => ToastLevel::Warning,
+            ToastKind::Error => ToastLevel::Error,
+        };
+        match toast.hint {
+            Some(hint) => stack.push_with_hint(level, toast.title, Some(hint), toast.detail),
+            None => stack.push(level, toast.title, toast.detail, None),
+        }
+        inbox.dismiss(toast.id);
     }
-    if toasts.toasts().is_empty() {
-        return;
-    }
-    let p = theme::current(ctx);
-    let mut dismiss = Vec::new();
-    egui::Area::new(egui::Id::unique("toasts"))
-        .order(egui::Order::Foreground)
-        .anchor(Align2::RIGHT_BOTTOM, vec2(-12.0, -bottom_offset))
-        .interactable(true)
-        .show(ctx, |ui| {
-            ui.set_width(360.0);
-            ui.spacing_mut().item_spacing.y = 8.0;
-            for toast in toasts.toasts() {
-                let (tone, icon) = match toast.kind {
-                    ToastKind::Info => (p.info, Icon::Info),
-                    ToastKind::Success => (p.ok, Icon::CircleCheck),
-                    ToastKind::Warn => (p.warn, Icon::TriangleAlert),
-                    ToastKind::Error => (p.err, Icon::CircleX),
-                };
-                let frame = egui::Frame::NONE
-                    .fill(p.surface_2)
-                    .stroke(Stroke::new(1.0, p.line_strong))
-                    .corner_radius(CornerRadius::same(3))
-                    .shadow(egui::Shadow {
-                        offset: [0, 4],
-                        blur: 16,
-                        spread: 0,
-                        color: p.overlay,
-                    })
-                    .inner_margin(egui::Margin {
-                        left: 12,
-                        right: 6,
-                        top: 8,
-                        bottom: 8,
-                    });
-                let resp = frame.show(ui, |ui| {
-                    ui.set_width(360.0 - 18.0);
-                    ui.horizontal_top(|ui| {
-                        // Kind icon, 15 px (`mt-px`), `gap-2`.
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        let (ir, _) = ui.allocate_exact_size(vec2(15.0, 17.0), Sense::hover());
-                        icons::paint(ui.painter(), ir, icon, tone);
-                        let text_w = ui.available_width() - 28.0;
-                        ui.vertical(|ui| {
-                            ui.set_width(text_w);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&toast.title).size(13.0).color(p.fg),
-                                )
-                                .wrap(),
-                            );
-                            if let Some(d) = &toast.detail {
-                                ui.add(
-                                    egui::Label::new(RichText::new(d).size(12.0).color(p.fg_muted))
-                                        .wrap()
-                                        .selectable(true),
-                                );
-                            }
-                        });
-                        let close = dismiss_button(ui, &p);
-                        if close.clicked() {
-                            dismiss.push(toast.id);
-                        }
-                    });
-                });
-                // Coloured bar on the left edge (kind).
-                let r = resp.response.rect;
-                ui.painter().rect_filled(
-                    egui::Rect::from_min_max(r.min, egui::pos2(r.left() + 3.0, r.bottom())),
-                    CornerRadius {
-                        nw: 3,
-                        sw: 3,
-                        ne: 0,
-                        se: 0,
-                    },
-                    tone,
-                );
-            }
-        });
-    for id in dismiss {
-        toasts.dismiss(id);
-    }
+    let dismiss = t("common.dismiss");
+    let open_folder = t("settings.openDataFolder");
+    let texts = ToastTexts {
+        open_folder: &open_folder,
+        dismiss: &dismiss,
+    };
+    stack.show(ctx, &texts, bottom_inset, &[]);
 }
 
-/// Toast close button: 20×20, X 13 px, faint until hovered; tooltip "Dismiss".
-fn dismiss_button(ui: &mut Ui, p: &crate::theme::Palette) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
-    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if ui.is_rect_visible(rect) {
-        let hovered = resp.hovered();
-        if hovered {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(2), p.surface_3);
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widgets::test_util::{assert_crate_text_sizes, test_ctx};
+    use worker_ui::test_support::run_frame;
+
+    /// TST-2: what the screens queue moves to the crate's stack (the queue is empty after a
+    /// frame), the stack sits above the status bar, and its text is in the crate's sizes.
+    #[test]
+    fn queued_toasts_move_to_the_stack_above_the_status_bar() {
+        let ctx = test_ctx();
+        let mut inbox = ToastModel::default();
+        let mut stack = Toasts::new();
+        push_error(&mut inbox, &CoreError::internal("write failed"), None, 0.0);
+        inbox.push(ToastKind::Success, "Saved".to_owned(), None, 0.0);
+        let bar = 24.0;
+        let mut out = None;
+        for _ in 0..3 {
+            out = Some(run_frame(&ctx, |ui| {
+                show(ui.ctx(), &mut inbox, &mut stack, bar)
+            }));
         }
-        let color = if hovered { p.fg } else { p.fg_faint };
-        icons::paint_at(ui.painter(), rect.center(), 13.0, Icon::X, color);
+        assert!(inbox.toasts().is_empty());
+        assert_eq!(stack.len(), 2);
+        let rect = egui::AreaState::load(&ctx, worker_ui::toast::area_id())
+            .expect("the stack was drawn")
+            .rect();
+        assert!(
+            rect.bottom() <= ctx.content_rect().bottom() - bar + 0.5,
+            "{rect:?}"
+        );
+        assert!(rect.right() <= ctx.content_rect().right(), "{rect:?}");
+        assert_crate_text_sizes(&out.unwrap(), "toasts");
     }
-    resp.on_hover_text(t("common.dismiss"))
 }
