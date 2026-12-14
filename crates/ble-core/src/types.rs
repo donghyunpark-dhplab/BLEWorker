@@ -566,6 +566,28 @@ pub struct DecodedField {
     pub error: Option<String>,
 }
 
+/// Who caused a log entry (`LogEntry::origin`, `LogFilter::origins`).
+///
+/// Entries carry `Some(Macro)` when the macro engine caused them (its own lines and the
+/// connect / read / write steps it ran) and `None` when the user, the device or the OS did, so
+/// an older log file without the field reads as "not from a macro". `User` exists for filters:
+/// it matches the entries without an origin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LogOrigin {
+    User,
+    Macro,
+}
+
+impl LogOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LogOrigin::User => "user",
+            LogOrigin::Macro => "macro",
+        }
+    }
+}
+
 /// One packet-log entry. Delivered in `log:batch` events (batched about every 50 ms, in
 /// ascending `seq` order) and returned by `log_query` (ascending `seq`). Received
 /// Notify/Indicate values are delivered only through this stream.
@@ -594,11 +616,18 @@ pub struct LogEntry {
     pub duration_ms: Option<f64>,
     /// Decoded with the current parser definitions; `None` if no parser matches.
     pub decoded: Option<Vec<DecodedField>>,
+    /// `Some(Macro)` for entries a macro run caused; `None` otherwise (also in files written
+    /// before this field existed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<LogOrigin>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LogFilter {
+    /// Who caused the entries: `User` matches those without an origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origins: Option<Vec<LogOrigin>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roles: Option<Vec<LogRole>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -621,7 +650,8 @@ pub struct LogFilter {
 impl LogFilter {
     /// True when no criterion is set (matches everything). Empty arrays/strings count as "not set".
     pub fn is_empty(&self) -> bool {
-        self.roles.as_ref().is_none_or(Vec::is_empty)
+        self.origins.as_ref().is_none_or(Vec::is_empty)
+            && self.roles.as_ref().is_none_or(Vec::is_empty)
             && self.dirs.as_ref().is_none_or(Vec::is_empty)
             && self.ops.as_ref().is_none_or(Vec::is_empty)
             && self.address.as_ref().is_none_or(String::is_empty)

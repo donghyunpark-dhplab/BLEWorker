@@ -6,6 +6,23 @@
 Tested on Windows 11 x86_64 and on Ubuntu 26.04 with BlueZ 5.85 (x86_64). The design background is
 in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (§3.5 for Windows, §12.1 for Linux).
 
+## Packet log
+
+- **Macro marker not verified on real hardware**: log lines caused by a macro run carry a "Macro"
+  chip (and an `origin` column in CSV exports, `[macro]` in text exports). The marker is passed
+  from the macro engine to the Windows and Linux backends through the task that runs the
+  operation; this was checked on the simulated backend and by reading the code, not on a real
+  device. Lines the device or the OS causes (notifications, link loss, the MTU exchange after a
+  connect) never carry the marker.
+
+## Macros
+
+- **The "passed" and "failed" counts of a macro run count repetitions** (iterations), not steps.
+  A run of three steps where the second one fails shows "passed 0 / failed 1", next to a step
+  counter that reads "3/3" done.
+- **Macro run errors are shown in the backend's own words**, in English, also when the app is in
+  Korean (for example "notFound: characteristic ...").
+
 ## Windows
 
 ### Platform limitations

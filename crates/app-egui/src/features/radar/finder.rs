@@ -642,6 +642,7 @@ pub fn toolbar(ui: &mut Ui, p: &Palette, bridge: &Bridge, model: &mut Model, sca
                 egui::ComboBox::from_id_salt("radar_finder_window")
                     .selected_text(t(cur.label_key()))
                     .show_ui(ui, |ui| {
+                        worker_ui::widgets::menu_items(ui);
                         for w in TrendWindow::ALL {
                             if ui.selectable_label(w == cur, t(w.label_key())).clicked() {
                                 model.radar.prefs.finder_window = w;
@@ -656,8 +657,7 @@ pub fn toolbar(ui: &mut Ui, p: &Palette, bridge: &Bridge, model: &mut Model, sca
                 let icon = if audio { Icon::Volume2 } else { Icon::VolumeX };
                 icons::show(ui, icon, ICON_MEDIUM, p.fg_muted);
                 let mut on = audio;
-                if ui
-                    .checkbox(&mut on, t("radar.finder.sound"))
+                if worker_ui::widgets::checkbox(ui, &mut on, t("radar.finder.sound"))
                     .on_hover_text(t("radar.finder.soundHint"))
                     .changed()
                 {
@@ -672,6 +672,7 @@ pub fn toolbar(ui: &mut Ui, p: &Palette, bridge: &Bridge, model: &mut Model, sca
                     egui::ComboBox::from_id_salt("radar_finder_volume")
                         .selected_text(t(vol.label_key()))
                         .show_ui(ui, |ui| {
+                            worker_ui::widgets::menu_items(ui);
                             for v in FinderVolume::ALL {
                                 if ui.selectable_label(v == vol, t(v.label_key())).clicked() {
                                     model.radar.prefs.finder_volume = v;

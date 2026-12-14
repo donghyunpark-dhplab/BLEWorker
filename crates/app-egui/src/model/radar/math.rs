@@ -121,7 +121,19 @@ pub fn rects_overlap(a: &Rect, b: &Rect, pad: f32) -> bool {
 /// (then diagonals) and takes the first position that overlaps neither an already placed label
 /// nor another blip and stays inside `bounds`. Labels that fit nowhere are omitted.
 /// Returns `(index into items, label rect)` in placement order.
+#[cfg(test)]
 pub fn place_labels<K>(items: &[LabelRequest<K>], bounds: Rect, gap: f32) -> Vec<(usize, Rect)> {
+    place_labels_avoiding(items, bounds, gap, &[])
+}
+
+/// [`place_labels`] that also keeps clear of `obstacles` (e.g. the centre mark and its "this PC"
+/// text, which a label of a device near the middle used to overlap).
+pub fn place_labels_avoiding<K>(
+    items: &[LabelRequest<K>],
+    bounds: Rect,
+    gap: f32,
+    obstacles: &[Rect],
+) -> Vec<(usize, Rect)> {
     let mut placed: Vec<(usize, Rect)> = Vec::new();
     let blips: Vec<Rect> = items
         .iter()
@@ -158,7 +170,9 @@ pub fn place_labels<K>(items: &[LabelRequest<K>], bounds: Rect, gap: f32) -> Vec
             {
                 continue;
             }
-            if placed.iter().any(|(_, t)| rects_overlap(&c, t, 1.0)) {
+            if placed.iter().any(|(_, t)| rects_overlap(&c, t, 1.0))
+                || obstacles.iter().any(|o| rects_overlap(&c, o, 1.0))
+            {
                 continue;
             }
             if blips
@@ -336,5 +350,22 @@ mod tests {
         let p = place_labels(&two, bounds(), 3.0);
         let hi = p.iter().find(|(i, _)| two[*i].id == "hi").map(|(_, r)| r.x);
         assert_eq!(hi, Some(107.0));
+    }
+
+    /// N3: a label does not take the room of the centre mark and its "this PC" text.
+    #[test]
+    fn a_label_keeps_clear_of_the_obstacles() {
+        let items = [req("a", 100.0, 100.0, 40.0, 12.0, 1.0)];
+        // The right side (x 107..147) is taken, so the label goes to the next side that is free.
+        let obstacle = Rect {
+            x: 105.0,
+            y: 90.0,
+            w: 50.0,
+            h: 30.0,
+        };
+        let p = place_labels_avoiding(&items, bounds(), 3.0, &[obstacle]);
+        assert_eq!(p.len(), 1);
+        assert!(!rects_overlap(&p[0].1, &obstacle, 1.0), "{:?}", p[0].1);
+        assert_ne!(p[0].1.x, 107.0);
     }
 }

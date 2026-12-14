@@ -87,20 +87,61 @@ pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> Response {
     resp
 }
 
+/// A painter on the layer of `ui` that does not fade what it paints. The painter of a disabled
+/// `ui` (the page behind a card, SRF-2) fades its fills toward the page colour, so a flat face
+/// (a band, a table header) drawn with it comes out lighter than the crate's own bands under the
+/// scrim. Use this painter for the fills of such faces; their text and lines are drawn as usual.
+pub fn face_painter(ui: &Ui) -> egui::Painter {
+    ui.ctx()
+        .layer_painter(ui.layer_id())
+        .with_clip_rect(ui.clip_rect())
+}
+
+/// A `Frame` filled with `fill` (`margin` inside it) that is as wide as the room, with `add` drawn
+/// in it.
+///
+/// The fill is painted by a painter of its own into a slot reserved before the content. While a
+/// card is open the page is disabled (SRF-2), and the painter of a disabled `ui` fades what it
+/// paints toward the page colour: a `Frame` filled inside it came out half transparent, so a band
+/// was lighter than the crate's toolbar under the scrim (+3 per channel at both ends of the
+/// scale). The painter of the layer has no fade. Use it for the bands of a page (headers,
+/// toolbars); the content of the band is faded as it should be.
+pub fn opaque_frame<R>(
+    ui: &mut Ui,
+    fill: eframe::egui::Color32,
+    margin: egui::Margin,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let slot = ui.painter().add(egui::Shape::Noop);
+    let band = egui::Frame::NONE.inner_margin(margin).show(ui, add);
+    ui.ctx()
+        .layer_painter(ui.layer_id())
+        .with_clip_rect(ui.clip_rect())
+        .set(
+            slot,
+            egui::Shape::rect_filled(band.response.rect, 0.0, fill),
+        );
+    band.inner
+}
+
+/// A band of `fill` as high as a header (32), as wide as the room (see [`opaque_frame`]).
+pub fn opaque_band(ui: &mut Ui, fill: eframe::egui::Color32, add: impl FnOnce(&mut Ui)) {
+    opaque_frame(ui, fill, egui::Margin::symmetric(10, 0), |ui| {
+        ui.set_height(32.0);
+        ui.set_width(ui.available_width());
+        add(ui);
+    });
+}
+
 /// Header row at the top of pages and panels (`SectionHeader`).
 pub fn section_header(ui: &mut Ui, title: &str, actions: impl FnOnce(&mut Ui)) {
     let p = theme::current(ui.ctx());
-    egui::Frame::NONE
-        .fill(p.surface_2)
-        .inner_margin(egui::Margin::symmetric(10, 0))
-        .show(ui, |ui| {
-            ui.set_height(32.0);
-            ui.set_width(ui.available_width());
-            ui.horizontal_centered(|ui| {
-                ui.label(RichText::new(title).strong().color(p.fg_muted));
-                ui.with_layout(Layout::right_to_left(Align::Center), actions);
-            });
+    opaque_band(ui, p.surface_2, |ui| {
+        ui.horizontal_centered(|ui| {
+            ui.label(RichText::new(title).strong().color(p.fg_muted));
+            ui.with_layout(Layout::right_to_left(Align::Center), actions);
         });
+    });
     let r = ui.min_rect();
     ui.painter()
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -172,7 +213,10 @@ pub fn primary_button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     if enabled {
         worker_ui::widgets::primary_button(ui, None, text)
     } else {
-        ui.add_enabled(false, egui::Button::new(text))
+        ui.add_enabled(
+            false,
+            egui::Button::new(worker_ui::widgets::button_text(ui, text)),
+        )
     }
 }
 
@@ -227,6 +271,67 @@ pub fn grid_min_width(cols: &[(f32, f32)]) -> f32 {
 
 /// Helpers for the screen tests of this crate: a context like the app's, and a walk over what a
 /// pass drew.
+/// What a check box takes besides its text: the box, the gap to the text and a little margin.
+const CHECK_EXTRA: f32 = 34.0;
+
+/// Check boxes in lines that break between boxes: `worker_ui::widgets::checkbox` is a nested
+/// `Ui`, which a wrapping layout does not move to the next line (it gives the box what is left
+/// of the line, and its text breaks letter by letter), so the lines are made here from the
+/// widths of the labels. `room`: the width of a line; `gap`: between two boxes.
+pub fn check_flow<T: Copy>(
+    ui: &mut eframe::egui::Ui,
+    room: f32,
+    gap: f32,
+    items: &[(T, eframe::egui::RichText)],
+    is_on: impl Fn(T) -> bool,
+    mut set: impl FnMut(T, bool),
+) {
+    let widths: Vec<f32> = items
+        .iter()
+        .map(|(_, text)| {
+            eframe::egui::WidgetText::from(text.clone())
+                .into_galley(
+                    ui,
+                    Some(eframe::egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    eframe::egui::TextStyle::Body,
+                )
+                .size()
+                .x
+                + CHECK_EXTRA
+        })
+        .collect();
+    let mut start = 0;
+    while start < items.len() {
+        let mut end = start + 1;
+        let mut used = widths[start];
+        while end < items.len() && used + gap + widths[end] <= room {
+            used += gap + widths[end];
+            end += 1;
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (item, text) in &items[start..end] {
+                let mut on = is_on(*item);
+                if worker_ui::widgets::checkbox(ui, &mut on, text.clone()).changed() {
+                    set(*item, on);
+                }
+            }
+        });
+        start = end;
+    }
+}
+
+/// Notes that `rect` is the viewport of a scroll area that scrolls sideways on purpose (a table
+/// wider than the pane): the fit tests leave what such a viewport clips out of their check.
+/// Does nothing outside the tests.
+pub fn note_sideways_viewport(_ctx: &egui::Context, rect: eframe::egui::Rect) {
+    #[cfg(test)]
+    test_util::SIDEWAYS.with(|v| v.borrow_mut().push(rect));
+    #[cfg(not(test))]
+    let _ = rect;
+}
+
 /// `add` in a column exactly `width` wide. A text field sizes itself from the room it is given,
 /// and a toolbar group (`worker_ui::toolbar::toolbar`) first gets no room at all and then keeps
 /// the size it measured: without this the field stays one character wide.
@@ -244,6 +349,12 @@ pub(crate) mod test_util {
     use worker_ui::theme::TEXT_SIZES;
 
     use crate::model::ui::ThemePreference;
+
+    thread_local! {
+        /// The viewports of the scroll areas that scroll sideways on purpose, noted in this pass.
+        pub static SIDEWAYS: std::cell::RefCell<Vec<egui::Rect>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
 
     /// A context with the app's fonts and the light theme.
     pub fn test_ctx() -> egui::Context {
@@ -266,6 +377,96 @@ pub(crate) mod test_util {
     pub fn for_each_shape(out: &egui::FullOutput, f: &mut dyn FnMut(&Shape)) {
         for c in &out.shapes {
             walk(&c.shape, f);
+        }
+    }
+
+    /// Draws what `make` returns (a page, called once per frame) on a screen of `width` x
+    /// `height` points and fails when a shape reaches past the right edge: text 1.0, 1.15 and
+    /// 1.3 times as large (Linux's Noto Sans CJK is wider than Windows' Malgun Gothic) and both
+    /// languages. `make` is called once for each of the six runs with the context to draw in
+    /// and returns the page's frame function (the page keeps its state in it).
+    ///
+    /// A shape counts as cut when it reaches past the edge it is clipped at (the screen's or that
+    /// of a scroll area's viewport, so a card running past a vertical scroll area's right edge is
+    /// found too). Left out, because it is cut on purpose: what a scroll area that scrolls
+    /// sideways on purpose clips (it says so with [`note_sideways_viewport`](super::note_sideways_viewport)),
+    /// and the shapes inside the rectangle `scrolls` (a table without that note, such as the
+    /// scanner's and the log's rows).
+    pub fn assert_fits<F>(
+        what: &str,
+        width: f32,
+        height: f32,
+        scrolls: Option<egui::Rect>,
+        mut make: impl FnMut(&egui::Context) -> F,
+    ) where
+        F: FnMut(&mut egui::Ui),
+    {
+        use crate::i18n::Locale;
+        for locale in [Locale::Ko, Locale::En] {
+            for grow in [1.0_f32, 1.15, 1.3] {
+                crate::i18n::with_test_locale(locale, || {
+                    let ctx = test_ctx();
+                    ctx.all_styles_mut(|s| {
+                        for f in s.text_styles.values_mut() {
+                            f.size *= grow;
+                        }
+                    });
+                    let mut frame = make(&ctx);
+                    let mut cut: Vec<(String, f32)> = Vec::new();
+                    for _ in 0..8 {
+                        SIDEWAYS.with(|v| v.borrow_mut().clear());
+                        let input = egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(width, height),
+                            )),
+                            ..Default::default()
+                        };
+                        let mut out = ctx.run_ui(input, |ui| frame(ui));
+                        out.textures_delta.clear();
+                        cut.clear();
+                        let viewports: Vec<egui::Rect> = SIDEWAYS.with(|v| v.borrow().clone());
+                        for c in &out.shapes {
+                            walk(&c.shape, &mut |s| {
+                                if matches!(s, Shape::Vec(_)) {
+                                    return;
+                                }
+                                let r = s.visual_bounding_rect();
+                                // Cut = the shape reaches past the edge it is clipped at: the
+                                // screen's, or that of a viewport (a scroll area, a panel).
+                                if !r.is_finite()
+                                    // Clipped away entirely (below the visible part of a page
+                                    // that scrolls vertically): nothing to see.
+                                    || !(c.clip_rect.width() > 0.0 && c.clip_rect.height() > 0.0)
+                                    || r.min.y >= height
+                                    || r.max.y <= 0.0
+                                    || r.width() >= width - 1.0
+                                    || r.right() <= c.clip_rect.right().min(width) + 1.0
+                                    || scrolls.is_some_and(|z| z.contains(r.min))
+                                    // (By the horizontal extent: a page that scrolls vertically
+                                    // clips the table to the visible part of it.)
+                                    || viewports.iter().any(|v| {
+                                        c.clip_rect.min.x >= v.min.x - 20.0
+                                            && c.clip_rect.max.x <= v.max.x + 20.0
+                                            && r.min.y >= v.min.y - 2.0
+                                    })
+                                {
+                                    return;
+                                }
+                                let name: String = match s {
+                                    Shape::Text(t) => format!("Text {:?}", t.galley.text()),
+                                    _ => format!("{s:?}").chars().take(70).collect(),
+                                };
+                                cut.push((name, r.right()));
+                            });
+                        }
+                    }
+                    assert!(
+                        cut.is_empty(),
+                        "{what}, {locale:?}, text x{grow}: cut at the right edge ({width}): {cut:#?}"
+                    );
+                });
+            }
         }
     }
 

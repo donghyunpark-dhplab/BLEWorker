@@ -16,7 +16,7 @@ use eframe::egui::{
 use crate::model::radar::blips::{Blip, RadarClass};
 use crate::model::radar::math::{
     LabelRequest, Rect as LRect, SWEEP_PERIOD_MS, angle_diff, blip_radius, distance_to_radius,
-    place_labels, rings_for,
+    place_labels_avoiding, rings_for,
 };
 use crate::theme::Palette;
 
@@ -351,7 +351,25 @@ impl Renderer {
                 w: w - 4.0,
                 h: h - 4.0,
             };
-            for (li, lr) in place_labels(&labels, bounds, 3.0) {
+            // The centre mark and its "this PC" text are not free room for a label.
+            let me = painter
+                .layout_no_wrap(f.me_label.to_owned(), small_font(painter), p.fg_muted)
+                .size();
+            let keep_clear = [
+                LRect {
+                    x: c.x - 8.0,
+                    y: c.y - 8.0,
+                    w: 16.0,
+                    h: 16.0,
+                },
+                LRect {
+                    x: c.x - me.x / 2.0 - 2.0,
+                    y: c.y + 8.0,
+                    w: me.x + 4.0,
+                    h: me.y + 4.0,
+                },
+            ];
+            for (li, lr) in place_labels_avoiding(&labels, bounds, 3.0, &keep_clear) {
                 let b = &f.blips[labels[li].id];
                 let emphasized =
                     f.selected == Some(b.address.as_str()) || f.hovered == Some(b.address.as_str());

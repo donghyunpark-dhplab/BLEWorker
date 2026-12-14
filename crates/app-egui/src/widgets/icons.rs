@@ -233,6 +233,9 @@ pub enum ButtonKind {
     Ghost,
 }
 
+/// The extra opacity of a button that is disabled inside a disabled window.
+const BEHIND_CARD_DISABLED_OPACITY: f32 = 0.55;
+
 /// A button with an optional leading icon and text, drawn by the crate's parts (GEN-1): the
 /// primary kind is `worker_ui::widgets::primary_button`; the others are an egui button with the
 /// crate's `icon_label` (as the toolbars of the other products), framed or not. A disabled button
@@ -248,9 +251,9 @@ pub fn button(
     use worker_ui::icons::{ICON_SMALL, icon_label};
     let label: egui::WidgetText = match icon {
         Some(icon) => icon_label(ui, icon, ICON_SMALL, text).into(),
-        None => text.into(),
+        None => worker_ui::widgets::button_text(ui, text).into(),
     };
-    let resp = match kind {
+    let draw = |ui: &mut Ui| match kind {
         ButtonKind::Primary => {
             ui.add_enabled_ui(enabled, |ui| {
                 worker_ui::widgets::primary_button(ui, None, label)
@@ -259,6 +262,18 @@ pub fn button(
         }
         ButtonKind::Default => ui.add_enabled(enabled, egui::Button::new(label)),
         ButtonKind::Ghost => ui.add_enabled(enabled, egui::Button::new(label).frame(false)),
+    };
+    // Behind a card the whole window is disabled (SRF-2), and egui fades a disabled widget only
+    // once: a button that was disabled before looked like the enabled ones behind the card.
+    // It is faded once more, so it still reads as unavailable.
+    let resp = if !enabled && !ui.is_enabled() {
+        ui.scope(|ui| {
+            ui.multiply_opacity(BEHIND_CARD_DISABLED_OPACITY);
+            draw(ui)
+        })
+        .inner
+    } else {
+        draw(ui)
     };
     if enabled {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -276,6 +291,34 @@ impl worker_ui::icons::IconGlyph for Icon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Behind a card (the window disabled) a button that was disabled looks more faded than one
+    /// that was enabled, so the two do not look alike.
+    #[test]
+    fn a_disabled_button_behind_a_card_is_fainter_than_an_enabled_one() {
+        use crate::widgets::test_util::{for_each_shape, test_ctx};
+        // The strongest border colour alpha of the shapes the button drew.
+        let alpha_of = |enabled: bool| {
+            let ctx = test_ctx();
+            let mut out = None;
+            for _ in 0..2 {
+                out = Some(worker_ui::test_support::run_frame(&ctx, |ui| {
+                    ui.disable();
+                    button(ui, ButtonKind::Default, None, "Revert", enabled);
+                }));
+            }
+            let mut best = 0u8;
+            for_each_shape(&out.unwrap(), &mut |s| {
+                if let egui::Shape::Rect(r) = s {
+                    best = best.max(r.stroke.color.a());
+                }
+            });
+            best
+        };
+        let (enabled, disabled) = (alpha_of(true), alpha_of(false));
+        assert!(enabled > 0);
+        assert!(disabled < enabled, "{disabled} vs {enabled}");
+    }
 
     fn ctx_with_fonts() -> egui::Context {
         let ctx = egui::Context::default();

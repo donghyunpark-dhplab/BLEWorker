@@ -32,6 +32,13 @@ pub struct ParsersState {
     preview: PreviewState,
 }
 
+impl ParsersState {
+    /// The enum dialog (a card) is open.
+    pub fn card_open(&self) -> bool {
+        self.fields.enum_open()
+    }
+}
+
 /// `names` resolves a characteristic UUID for the list (the saved definitions' user names).
 pub fn show(
     ui: &mut Ui,
@@ -232,7 +239,8 @@ fn editor_pane(
     let path = format!("parsers.{index}");
     let parser_issues: Vec<&Issue> = issues
         .iter()
-        .filter(|i| i.path.starts_with(&format!("{path}.")))
+        // The UUID's own issue is under its field (once, not here again).
+        .filter(|i| i.path.starts_with(&format!("{path}.")) && i.path != format!("{path}.charUuid"))
         .collect();
     let mut duplicate = false;
     let mut delete = false;
@@ -335,24 +343,34 @@ fn editor_pane(
                         t("defs.parsers.opsSome")
                     };
                     editor::labeled(ui, &t("defs.parsers.ops"), Some(&hint), |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(12.0, 4.0);
-                            for op in VALUE_OPS {
-                                let on = parser.ops.contains(&op);
-                                if editor::toggle_chip(ui, on, op.as_str(), None).clicked() {
-                                    if on {
-                                        parser.ops.retain(|o| *o != op);
-                                    } else {
-                                        parser.ops.push(op);
-                                    }
+                        // Check boxes in lines that break between boxes (see `check_flow`).
+                        let items: Vec<_> = VALUE_OPS
+                            .iter()
+                            .map(|op| (*op, RichText::new(op.as_str())))
+                            .collect();
+                        let selected = parser.ops.clone();
+                        crate::widgets::check_flow(
+                            ui,
+                            ui.available_width(),
+                            12.0,
+                            &items,
+                            |op| selected.contains(&op),
+                            |op, on| {
+                                if on {
+                                    parser.ops.push(op);
+                                } else {
+                                    parser.ops.retain(|o| *o != op);
                                 }
-                            }
-                        });
+                            },
+                        );
                     });
                 });
             let r = ui.min_rect();
-            ui.painter()
-                .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
+            ui.painter().hline(
+                ui.max_rect().x_range(),
+                r.bottom(),
+                Stroke::new(1.0, p.line),
+            );
 
             egui::Frame::NONE.fill(p.surface).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -383,8 +401,11 @@ fn editor_pane(
                 );
             });
             let r = ui.min_rect();
-            ui.painter()
-                .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
+            ui.painter().hline(
+                ui.max_rect().x_range(),
+                r.bottom(),
+                Stroke::new(1.0, p.line),
+            );
 
             if !parser_issues.is_empty() {
                 egui::Frame::NONE
@@ -404,8 +425,11 @@ fn editor_pane(
                         });
                     });
                 let r = ui.min_rect();
-                ui.painter()
-                    .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
+                ui.painter().hline(
+                    ui.max_rect().x_range(),
+                    r.bottom(),
+                    Stroke::new(1.0, p.line),
+                );
             }
 
             preview::show(ui, p, &mut state.preview, parser);

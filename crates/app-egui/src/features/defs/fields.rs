@@ -98,7 +98,7 @@ pub fn show(
     fields: &mut Vec<FieldDraft>,
     issues: &[Issue],
 ) {
-    egui::ScrollArea::horizontal()
+    let scroll = egui::ScrollArea::horizontal()
         .id_salt(("fields_scroll", parser_id))
         .auto_shrink([false, true])
         .show(ui, |ui| {
@@ -150,6 +150,15 @@ pub fn show(
             });
             ui.add_space(4.0);
         });
+    // The table is wider than a narrow pane and scrolls sideways (this is meant).
+    crate::widgets::note_sideways_viewport(ui.ctx(), scroll.inner_rect);
+}
+
+impl FieldsState {
+    /// The enum dialog (a card) is open.
+    pub fn enum_open(&self) -> bool {
+        self.enum_dialog.is_some()
+    }
 }
 
 /// The enum dialog; call once per frame after the table.
@@ -181,89 +190,98 @@ pub fn dialogs(
     };
     let invalid = d.rows.iter().any(|(k, _)| row_error(k).is_some());
     let title = crate::i18n::t_with("defs.parsers.enumTitle", &[("name", &d.name)]);
-    let (_, closed) = editor::modal(ctx, "defs_enum_dialog", 460.0, &title, |ui| {
-        ui.add(
-            egui::Label::new(RichText::new(t("defs.parsers.enumHint")).color(p.fg_muted)).wrap(),
-        );
-        ui.add_space(4.0);
-        let mut remove = None;
-        for (i, (key, label)) in d.rows.iter_mut().enumerate() {
-            let err = row_error(key);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                editor::text_field(
-                    ui,
-                    key,
-                    FieldStyle::default()
-                        .width(96.0)
-                        .mono()
-                        .hint(&t("defs.parsers.enumKey"))
-                        .invalid(err.is_some()),
-                );
-                let w = (ui.available_width() - 32.0).max(80.0);
-                editor::text_field(
-                    ui,
-                    label,
-                    FieldStyle::default()
-                        .width(w)
-                        .hint(&t("defs.parsers.enumLabel")),
-                );
-                if icons::icon_button(ui, Icon::Trash2, &t("common.remove"), false).clicked() {
-                    remove = Some(i);
-                }
-            });
-            if let Some(e) = err {
-                ui.label(RichText::new(e).small().color(p.err));
-            }
-        }
-        if let Some(i) = remove {
-            d.rows.remove(i);
-        }
-        ui.add_space(4.0);
-        if icons::button(
-            ui,
-            ButtonKind::Default,
-            Some(Icon::Plus),
-            &t("defs.parsers.enumAdd"),
-            true,
-        )
-        .clicked()
-        {
-            let used = d
-                .rows
-                .iter()
-                .filter_map(|(k, _)| k.trim().parse::<i64>().ok());
-            let next = used.max().map_or(0, |m| m + 1);
-            d.rows.push((next.to_string(), String::new()));
-        }
-        editor::modal_footer(ui, |ui| {
-            if icons::button(ui, ButtonKind::Primary, None, &t("common.apply"), !invalid).clicked()
-            {
-                let mut map = BTreeMap::new();
-                for (k, label) in &d.rows {
-                    if k.trim().is_empty() && label.trim().is_empty() {
-                        continue;
+    let apply = t("common.apply");
+    let blocked = invalid.then(|| t("defs.parsers.enumKeyInvalid"));
+    let (_, answer) = editor::card(
+        ctx,
+        "defs_enum_dialog",
+        460.0,
+        &title,
+        &apply,
+        blocked.as_deref(),
+        |ui| {
+            ui.add(
+                egui::Label::new(RichText::new(t("defs.parsers.enumHint")).color(p.fg_muted))
+                    .wrap(),
+            );
+            ui.add_space(4.0);
+            let mut remove = None;
+            for (i, (key, label)) in d.rows.iter_mut().enumerate() {
+                let err = row_error(key);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    editor::text_field(
+                        ui,
+                        key,
+                        FieldStyle::default()
+                            .width(96.0)
+                            .mono()
+                            .hint(&t("defs.parsers.enumKey"))
+                            .invalid(err.is_some()),
+                    );
+                    let w = (ui.available_width() - 32.0).max(80.0);
+                    editor::text_field(
+                        ui,
+                        label,
+                        FieldStyle::default()
+                            .width(w)
+                            .hint(&t("defs.parsers.enumLabel")),
+                    );
+                    if icons::icon_button(ui, Icon::Trash2, &t("common.remove"), false).clicked() {
+                        remove = Some(i);
                     }
-                    // `String(Number(key))`: "007" and "-0" are normalized.
-                    let key = k
-                        .trim()
-                        .parse::<i128>()
-                        .map_or_else(|_| k.trim().to_owned(), |n| n.to_string());
-                    map.insert(key, label.clone());
+                });
+                if let Some(e) = err {
+                    ui.label(RichText::new(e).small().color(p.err));
                 }
-                result = Some((!map.is_empty()).then_some(map));
             }
-            if icons::button(ui, ButtonKind::Default, None, &t("common.cancel"), true).clicked() {
-                cancel = true;
+            if let Some(i) = remove {
+                d.rows.remove(i);
             }
-        });
-    });
+            ui.add_space(4.0);
+            if icons::button(
+                ui,
+                ButtonKind::Default,
+                Some(Icon::Plus),
+                &t("defs.parsers.enumAdd"),
+                true,
+            )
+            .clicked()
+            {
+                let used = d
+                    .rows
+                    .iter()
+                    .filter_map(|(k, _)| k.trim().parse::<i64>().ok());
+                let next = used.max().map_or(0, |m| m + 1);
+                d.rows.push((next.to_string(), String::new()));
+            }
+        },
+    );
+    match answer {
+        Some(worker_ui::dialog::Answer::Primary) => {
+            let mut map = BTreeMap::new();
+            for (k, label) in &d.rows {
+                if k.trim().is_empty() && label.trim().is_empty() {
+                    continue;
+                }
+                // `String(Number(key))`: "007" and "-0" are normalized.
+                let key = k
+                    .trim()
+                    .parse::<i128>()
+                    .map_or_else(|_| k.trim().to_owned(), |n| n.to_string());
+                map.insert(key, label.clone());
+            }
+            result = Some((!map.is_empty()).then_some(map));
+        }
+        Some(worker_ui::dialog::Answer::Cancel) => cancel = true,
+        None => {}
+    }
     if let Some(map) = result {
         if let Some(f) = fields.get_mut(d.field) {
             f.enum_map = map;
         }
         state.enum_dialog = None;
-    } else if cancel || closed {
+    } else if cancel {
         state.enum_dialog = None;
     }
 }
@@ -284,23 +302,36 @@ fn header(ui: &mut Ui, p: &Palette, widths: &[f32; 13]) {
         t("defs.parsers.colEnum").into_owned(),
         String::new(),
     ];
-    egui::Frame::NONE
-        .fill(p.surface_2)
-        .inner_margin(egui::Margin::symmetric(PAD as i8, 3))
-        .show(ui, |ui| {
+    crate::widgets::opaque_frame(
+        ui,
+        p.surface_2,
+        egui::Margin::symmetric(PAD as i8, 3),
+        |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
-                for (h, w) in heads.iter().zip(widths) {
+                for (i, (h, w)) in heads.iter().zip(widths).enumerate() {
                     ui.allocate_ui(vec2(*w, 16.0), |ui| {
                         ui.set_min_size(vec2(*w, 16.0));
-                        ui.add(
+                        let r = ui.add(
                             egui::Label::new(RichText::new(h).small().strong().color(p.fg_muted))
                                 .truncate(),
                         );
+                        // Offset and length are in bytes; the four steps of the value come in a
+                        // fixed order, and "Add" is not the offset (N2).
+                        let tip = match i {
+                            3 => Some("defs.parsers.tipAt"),
+                            4 => Some("defs.parsers.tipLength"),
+                            6..=9 => Some("defs.parsers.tipMath"),
+                            _ => None,
+                        };
+                        if let Some(key) = tip {
+                            r.on_hover_text(t(key));
+                        }
                     });
                 }
             });
-        });
+        },
+    );
     let r = ui.min_rect();
     ui.painter()
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -598,4 +629,31 @@ fn row(
         Stroke::new(1.0, p.line.gamma_multiply(0.6)),
     );
     action
+}
+
+#[cfg(test)]
+mod card_tests {
+    use super::*;
+    use crate::widgets::test_util::test_ctx;
+    use worker_ui::test_support::run_frame;
+
+    /// The enum values dialog is a card, and the page knows from its own state that it is open.
+    #[test]
+    fn the_enum_dialog_is_a_card() {
+        let ctx = test_ctx();
+        let p = crate::theme::current(&ctx);
+        let mut state = FieldsState {
+            enum_dialog: Some(EnumDialog {
+                field: 0,
+                name: "Mode".into(),
+                rows: vec![("0".into(), "Off".into())],
+            }),
+        };
+        assert!(state.enum_open());
+        for _ in 0..3 {
+            run_frame(&ctx, |ui| dialogs(ui.ctx(), &p, &mut state, &mut []));
+        }
+        assert!(worker_ui::card::is_open(&ctx));
+        assert!(state.enum_open());
+    }
 }

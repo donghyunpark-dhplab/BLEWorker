@@ -6,6 +6,7 @@ use ble_core::hex;
 use ble_core::types::{ManufacturerData, ServiceData};
 
 use super::adv::uuid_from_be;
+use super::distance::RefPowerSource;
 use crate::names::company;
 
 pub const EDDYSTONE_UUID: &str = "0000feaa-0000-1000-8000-00805f9b34fb";
@@ -255,18 +256,25 @@ pub fn find_beacons(manufacturer: &[ManufacturerData], service: &[ServiceData]) 
 
 /// Calibrated 1 m reference power carried by a beacon (ARCHITECTURE §6): iBeacon measured power /
 /// AltBeacon ref RSSI directly; Eddystone 0 m Tx power − 41.
-pub fn beacon_reference_power(beacons: &[Beacon]) -> Option<f64> {
+/// The value comes with the beacon type it was read from (shown as the source of P_ref).
+pub fn beacon_reference_power(beacons: &[Beacon]) -> Option<(f64, RefPowerSource)> {
     for b in beacons {
         match b {
-            Beacon::IBeacon { measured_power, .. } => return Some(f64::from(*measured_power)),
-            Beacon::AltBeacon { ref_rssi, .. } => return Some(f64::from(*ref_rssi)),
+            Beacon::IBeacon { measured_power, .. } => {
+                return Some((f64::from(*measured_power), RefPowerSource::IBeacon));
+            }
+            Beacon::AltBeacon { ref_rssi, .. } => {
+                return Some((f64::from(*ref_rssi), RefPowerSource::AltBeacon));
+            }
             _ => {}
         }
     }
     beacons.iter().find_map(|b| match b {
         Beacon::EddystoneUid { tx_power_0m, .. }
         | Beacon::EddystoneUrl { tx_power_0m, .. }
-        | Beacon::EddystoneEid { tx_power_0m, .. } => Some(f64::from(*tx_power_0m) - 41.0),
+        | Beacon::EddystoneEid { tx_power_0m, .. } => {
+            Some((f64::from(*tx_power_0m) - 41.0, RefPowerSource::Eddystone))
+        }
         _ => None,
     })
 }
@@ -435,10 +443,13 @@ mod tests {
             all.iter().map(Beacon::kind).collect::<Vec<_>>(),
             [BeaconType::IBeacon, BeaconType::EddystoneUid]
         );
-        assert_eq!(beacon_reference_power(&all), Some(-59.0));
+        assert_eq!(
+            beacon_reference_power(&all),
+            Some((-59.0, RefPowerSource::IBeacon))
+        );
         assert_eq!(
             beacon_reference_power(&find_beacons(&[], &[uid])),
-            Some(-18.0 - 41.0)
+            Some((-18.0 - 41.0, RefPowerSource::Eddystone))
         );
         assert_eq!(beacon_reference_power(&[]), None);
     }

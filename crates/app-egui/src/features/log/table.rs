@@ -4,7 +4,7 @@
 //! the front of a full buffer are compensated so the visible rows stay in place.
 //! Keyboard (after clicking a row): ↑/↓ move the selection, Home/End jump, Esc clears it.
 
-use ble_core::types::{LogDir, LogEntry};
+use ble_core::types::{LogDir, LogEntry, LogOp, LogOrigin};
 use eframe::egui::{
     self, Align, Color32, FontId, Key, Rect, Sense, Stroke, TextStyle, Ui, UiBuilder, pos2,
     text::LayoutJob, vec2,
@@ -23,13 +23,15 @@ use crate::names::GattNameKind;
 use crate::theme::Palette;
 use crate::widgets::{self, icons};
 
-pub const ROW_H: f32 = 20.0;
-const HEADER_H: f32 = 22.0;
+pub const ROW_H: f32 = 24.0;
+const HEADER_H: f32 = 28.0;
 /// Room at the left and right of a row before the first and after the last column.
 const PAD_L: f32 = 8.0;
 const PAD_R: f32 = 8.0;
 /// Columns: time, role, direction, op, address, characteristic, HEX, message, duration.
 const COL_COUNT: usize = 9;
+const COL_ROLE: usize = 1;
+const COL_ADDRESS: usize = 4;
 const COL_CHAR: usize = 5;
 const COL_HEX: usize = 6;
 const COL_MESSAGE: usize = 7;
@@ -40,6 +42,9 @@ const MESSAGE_MIN: f32 = 160.0;
 /// (a longer value is cut with "…" in its cell), so they do not move at every row (LOG-2).
 const CHAR_MAX: f32 = 180.0;
 const HEX_MAX: f32 = 260.0;
+/// The shares of `CHAR_MAX` and `HEX_MAX` a narrow row tries, one after the other, before the
+/// table scrolls sideways.
+const SQUEEZE_STEPS: [f32; 3] = [0.6, 0.4, 0.25];
 /// Bytes shown in the HEX column.
 const HEX_MAX_BYTES: usize = 48;
 /// Rows measured around the rows in view for the widths seen (the table is virtualized).
@@ -80,7 +85,7 @@ struct Seen {
 /// The columns for a row `width` px wide (LOG-2): each as wide as its widest value or its
 /// heading, `COLUMN_GAP` apart; the message column takes what is left. `heads`: the widths of
 /// the nine headings. Also returns the least width of a row (the table scrolls below it).
-fn columns(ui: &Ui, fonts: &Fonts, heads: &[f32], seen: Seen, width: f32) -> (Columns, f32) {
+fn columns(ui: &Ui, fonts: &Fonts, heads: &[f32], seen: Seen, width: f32) -> (TableCols, f32) {
     let cw = ui.fonts_mut(|f| f.glyph_width(&fonts.mono, '0'));
     let widest = |keys: &[&str]| {
         keys.iter()
@@ -101,38 +106,142 @@ fn columns(ui: &Ui, fonts: &Fonts, heads: &[f32], seen: Seen, width: f32) -> (Co
                 .x
         })
         .fold(0.0, f32::max);
-    let make = |message: f32| {
+    // A row too narrow for the message column's least width (a 760-pixel window): the
+    // characteristic and HEX columns give way first, as their cells are cut with "…" and carry
+    // the whole value in a tooltip, so the message of an ERR row can be read without scrolling
+    // sideways.
+    let make = |message: f32, squeeze: f32, hidden: usize| {
         let col = |value_width: f32, i: usize, align: Align| Column {
             value_width,
             heading_width: heads.get(i).copied().unwrap_or(0.0),
             align,
         };
-        Columns::with_default_gap(
-            PAD_L,
-            &[
-                col(TIME_CHARS as f32 * cw, 0, Align::Min),
-                col(roles, 1, Align::Min),
-                col(dirs, 2, Align::Min),
-                col(OP_CHARS as f32 * cw, 3, Align::Min),
-                col(ADDRESS_CHARS as f32 * cw, 4, Align::Min),
-                col(seen.char_w.min(CHAR_MAX), COL_CHAR, Align::Min),
-                col(seen.hex_w.min(HEX_MAX), COL_HEX, Align::Min),
-                col(message, COL_MESSAGE, Align::Min),
-                col(DURATION_CHARS as f32 * cw, COL_DURATION, Align::Max),
-            ],
-        )
+        let all = [
+            col(TIME_CHARS as f32 * cw, 0, Align::Min),
+            col(roles, COL_ROLE, Align::Min),
+            col(dirs, 2, Align::Min),
+            col(OP_CHARS as f32 * cw, 3, Align::Min),
+            col(ADDRESS_CHARS as f32 * cw, 4, Align::Min),
+            col(seen.char_w.min(CHAR_MAX * squeeze), COL_CHAR, Align::Min),
+            col(seen.hex_w.min(HEX_MAX * squeeze), COL_HEX, Align::Min),
+            col(message, COL_MESSAGE, Align::Min),
+            col(DURATION_CHARS as f32 * cw, COL_DURATION, Align::Max),
+        ];
+        TableCols::new(&all, hidden)
     };
-    let probe = make(MESSAGE_MIN);
-    let least = probe.right(COL_DURATION) + PAD_R;
+    let mut squeeze = 1.0;
+    let mut hidden = 0;
+    let mut least = make(MESSAGE_MIN, squeeze, hidden).least();
+    for step in SQUEEZE_STEPS {
+        if least <= width {
+            break;
+        }
+        squeeze = step;
+        least = make(MESSAGE_MIN, squeeze, hidden).least();
+    }
+    // Still too narrow: whole columns go, the least useful first (the role, the duration and
+    // the address are in the detail pane too, and the address is one value in a log of one
+    // connection), so the message and the chip in front of it stay in view
+    // without scrolling sideways. A hidden column's gap goes with it.
+    for n in 1..=HIDE_ORDER.len() {
+        if least <= width {
+            break;
+        }
+        hidden = n;
+        least = make(MESSAGE_MIN, squeeze, hidden).least();
+    }
     let total = width.max(least);
     let message = MESSAGE_MIN + (total - least);
-    (make(message), total)
+    (make(message, squeeze, hidden), total)
+}
+
+/// The columns dropped from a row too narrow even after the squeeze, in this order (the hex
+/// values, the characteristic and the message stay).
+const HIDE_ORDER: [usize; 3] = [COL_ROLE, COL_DURATION, COL_ADDRESS];
+
+/// The columns of the table: [`Columns`] of the shown ones, with the nine slots mapped on them
+/// (a hidden slot has no width and no gap).
+#[derive(Clone, Debug)]
+pub struct TableCols {
+    inner: Columns,
+    /// The index in `inner` of each slot; `None` = hidden.
+    slot: [Option<usize>; COL_COUNT],
+}
+
+impl TableCols {
+    fn new(all: &[Column; COL_COUNT], hidden: usize) -> Self {
+        let gone = &HIDE_ORDER[..hidden];
+        let mut slot = [None; COL_COUNT];
+        let mut shown = Vec::new();
+        for (i, c) in all.iter().enumerate() {
+            if !gone.contains(&i) {
+                slot[i] = Some(shown.len());
+                shown.push(*c);
+            }
+        }
+        TableCols {
+            inner: Columns::with_default_gap(PAD_L, &shown),
+            slot,
+        }
+    }
+
+    /// The least width of a row.
+    fn least(&self) -> f32 {
+        let last = self
+            .slot
+            .iter()
+            .rev()
+            .flatten()
+            .next()
+            .copied()
+            .unwrap_or(0);
+        self.inner.right(last) + PAD_R
+    }
+
+    pub fn is_shown(&self, i: usize) -> bool {
+        self.slot[i].is_some()
+    }
+
+    /// The headings of the shown columns, in order.
+    fn shown_keys(&self) -> Vec<&'static str> {
+        (0..COL_COUNT)
+            .filter(|&i| self.is_shown(i))
+            .map(|i| HEADING_KEYS[i])
+            .collect()
+    }
+
+    /// Where a hidden column would be: at the right of the shown one before it, no width.
+    fn edge(&self, i: usize) -> f32 {
+        (0..i)
+            .rev()
+            .find_map(|j| self.slot[j].map(|s| self.inner.right(s)))
+            .unwrap_or(PAD_L)
+    }
+
+    pub fn left(&self, i: usize) -> f32 {
+        self.slot[i].map_or_else(|| self.edge(i), |s| self.inner.left(s))
+    }
+
+    pub fn right(&self, i: usize) -> f32 {
+        self.slot[i].map_or_else(|| self.edge(i), |s| self.inner.right(s))
+    }
+
+    #[cfg(test)]
+    pub fn width(&self, i: usize) -> f32 {
+        self.slot[i].map_or(0.0, |s| self.inner.width(s))
+    }
+
+    pub fn align(&self, i: usize) -> Align {
+        self.slot[i].map_or(Align::Min, |s| self.inner.align(s))
+    }
 }
 
 /// The column under `x` (relative to the row's left), counting half the gap on each side.
-fn column_at(cols: &Columns, x: f32) -> Option<usize> {
+fn column_at(cols: &TableCols, x: f32) -> Option<usize> {
     let half = COLUMN_GAP / 2.0;
-    (0..COL_COUNT).find(|&i| x >= cols.left(i) - half && x < cols.right(i) + half)
+    (0..COL_COUNT)
+        .filter(|&i| cols.is_shown(i))
+        .find(|&i| x >= cols.left(i) - half && x < cols.right(i) + half)
 }
 
 /// Scroll bookkeeping between frames.
@@ -245,8 +354,8 @@ fn decoded_inline(e: &LogEntry) -> Option<String> {
     )
 }
 
-fn header_row(ui: &Ui, p: &Palette, rect: Rect, heads: &ColumnHeadings, cols: &Columns) {
-    ui.painter().rect_filled(rect, 0.0, p.surface_2);
+fn header_row(ui: &Ui, p: &Palette, rect: Rect, heads: &ColumnHeadings, cols: &TableCols) {
+    crate::widgets::face_painter(ui).rect_filled(rect, 0.0, p.surface_2);
     ui.painter().hline(
         rect.x_range(),
         rect.bottom() - 0.5,
@@ -257,7 +366,7 @@ fn header_row(ui: &Ui, p: &Palette, rect: Rect, heads: &ColumnHeadings, cols: &C
         pos2(rect.left(), rect.center().y - h / 2.0),
         vec2(rect.width(), h),
     );
-    heads.paint(ui, row, cols);
+    heads.paint(ui, row, &cols.inner);
 }
 
 /// The keys of the nine headings.
@@ -309,13 +418,68 @@ fn measure(
     out
 }
 
+/// Whether the row carries the "Macro" chip: a line a macro run caused. The macro's own status
+/// lines (op `macro`) say so in the op column already, so they get no chip; the filter "Sent
+/// by: Macro" still catches them (their origin is Macro).
+fn shows_macro_chip(e: &LogEntry) -> bool {
+    e.origin == Some(LogOrigin::Macro) && e.op != LogOp::Macro
+}
+
+/// The width of the "Macro" chip with the gap after it.
+fn macro_chip_width(ui: &Ui, fonts: &Fonts) -> f32 {
+    let galley = ui.painter().layout_no_wrap(
+        t("log.originMacro").into_owned(),
+        fonts.small.clone(),
+        Color32::PLACEHOLDER,
+    );
+    galley.size().x + 2.0 * CHIP_PAD + CHIP_GAP
+}
+
+const CHIP_PAD: f32 = 5.0;
+const CHIP_GAP: f32 = 6.0;
+
+/// Paints the chip at the left of `cell` and returns the room it took (0 when the cell is too
+/// narrow to leave room for text after it).
+fn paint_macro_chip(ui: &Ui, p: &Palette, fonts: &Fonts, cell: Rect) -> f32 {
+    let w = macro_chip_width(ui, fonts);
+    if cell.width() < w + 48.0 {
+        return 0.0;
+    }
+    let galley = ui.painter().layout_no_wrap(
+        t("log.originMacro").into_owned(),
+        fonts.small.clone(),
+        p.accent,
+    );
+    let chip = Rect::from_min_size(
+        pos2(cell.left(), cell.center().y - 8.0),
+        vec2(w - CHIP_GAP, 16.0),
+    );
+    let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
+    painter.rect(
+        chip,
+        egui::CornerRadius::same(3),
+        p.accent.gamma_multiply(0.12),
+        Stroke::new(1.0, p.accent.gamma_multiply(0.5)),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(
+        pos2(
+            chip.left() + CHIP_PAD,
+            chip.center().y - galley.size().y / 2.0,
+        ),
+        galley,
+        Color32::PLACEHOLDER,
+    );
+    w
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_row(
     ui: &Ui,
     p: &Palette,
     fonts: &Fonts,
     rect: Rect,
-    cols: &Columns,
+    cols: &TableCols,
     selected: bool,
     e: &LogEntry,
     conn: &ConnModel,
@@ -388,11 +552,17 @@ fn paint_row(
     {
         let c = cell(COL_MESSAGE);
         let mut job = LayoutJob::default();
+        // A line a macro run caused starts with a small "Macro" chip; the text follows it.
+        let indent = if shows_macro_chip(e) {
+            paint_macro_chip(ui, p, fonts, c)
+        } else {
+            0.0
+        };
         if let Some(d) = decoded_inline(e) {
-            job.append(&d, 0.0, egui::TextFormat::simple(sans.clone(), p.accent));
+            job.append(&d, indent, egui::TextFormat::simple(sans.clone(), p.accent));
         }
         if let Some(m) = &e.message {
-            let gap = if job.text.is_empty() { 0.0 } else { 6.0 };
+            let gap = if job.text.is_empty() { indent } else { 6.0 };
             let color = if e.ok { p.fg_muted } else { p.err };
             // One line: control characters would break the row.
             let m: String = m
@@ -521,6 +691,18 @@ pub fn show(
             .map(String::as_str),
     );
     let (cols, width) = columns(ui, &fonts, &heads.widths(), state.seen, outer.width());
+    // The headings of the columns that are shown (a hidden one has none).
+    let heads = ColumnHeadings::new(
+        ui,
+        &cols
+            .shown_keys()
+            .iter()
+            .map(|k| t(k).into_owned())
+            .collect::<Vec<_>>()
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+    );
     let selected = model.selected();
 
     // Header on top, rows below in one two-way scroll area: the scroll bars stay inside the
@@ -604,7 +786,19 @@ pub fn show(
                         Some(h) => format!("{u} {}", format_handle(h)),
                         None => u.clone(),
                     }),
-                    Some(COL_MESSAGE) => e.message.clone(),
+                    Some(COL_MESSAGE) => {
+                        // Over the chip: what it says; elsewhere: the whole message.
+                        let on_chip = shows_macro_chip(e)
+                            && area.hover_pos().is_some_and(|pos| {
+                                pos.x - rect.left()
+                                    < cols.left(COL_MESSAGE) + macro_chip_width(ui, &fonts)
+                            });
+                        if on_chip {
+                            Some(t("log.originMacroTip").into_owned())
+                        } else {
+                            e.message.clone()
+                        }
+                    }
                     _ => None,
                 };
             }
@@ -681,6 +875,45 @@ mod tests {
     use worker_ui::table::RowSelection;
     use worker_ui::test_support::{contrast_ratio, run_frame};
 
+    /// The chip marks what a macro sent, not the macro's own status lines.
+    #[test]
+    fn the_macro_chip_is_for_lines_a_macro_sent() {
+        let mut e = crate::model::log::filter::tests::entry();
+        assert!(!shows_macro_chip(&e), "a user's line");
+        e.origin = Some(LogOrigin::Macro);
+        assert!(shows_macro_chip(&e), "a write the macro sent");
+        e.op = LogOp::Macro;
+        assert!(!shows_macro_chip(&e), "the macro's own line");
+        // ... which the filter still catches.
+        let f = ble_core::types::LogFilter {
+            origins: Some(vec![LogOrigin::Macro]),
+            ..Default::default()
+        };
+        assert!(ble_core::logbook::CompiledFilter::new(&f).matches(&e));
+    }
+
+    /// #23: the chip takes room in front of the message of a macro's line, and leaves a cell
+    /// too narrow for text after it alone.
+    #[test]
+    fn the_macro_chip_makes_room_in_the_message_cell() {
+        let ctx = ctx();
+        let mut got = None;
+        run_frame(&ctx, |ui| {
+            let fonts = Fonts::of(ui);
+            let p = crate::theme::current(ui.ctx());
+            let wide = Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, ROW_H));
+            let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(40.0, ROW_H));
+            got = Some((
+                paint_macro_chip(ui, &p, &fonts, wide),
+                paint_macro_chip(ui, &p, &fonts, narrow),
+                macro_chip_width(ui, &fonts),
+            ));
+        });
+        let (took, none, width) = got.unwrap();
+        assert!(took > 20.0 && (took - width).abs() < 0.01, "{took}");
+        assert_eq!(none, 0.0);
+    }
+
     fn ctx() -> egui::Context {
         let ctx = egui::Context::default();
         crate::fonts::install(&ctx);
@@ -716,9 +949,10 @@ mod tests {
         });
         let ((narrow, narrow_w), (wide, wide_w), (mid, _)) = got.unwrap();
         for cols in [&narrow, &wide] {
-            for i in 0..COL_COUNT - 1 {
-                let gap = cols.left(i + 1) - cols.right(i);
-                assert!((gap - COLUMN_GAP).abs() < 0.01, "column {i}: {gap}");
+            let shown: Vec<usize> = (0..COL_COUNT).filter(|&i| cols.is_shown(i)).collect();
+            for pair in shown.windows(2) {
+                let gap = cols.left(pair[1]) - cols.right(pair[0]);
+                assert!((gap - COLUMN_GAP).abs() < 0.01, "columns {pair:?}: {gap}");
             }
         }
         // Too narrow: the message column keeps its least width and the row is wider than the pane.
@@ -727,7 +961,8 @@ mod tests {
         // Wide: the rows fill the width, the others stay as wide as their values.
         assert!((wide.right(COL_DURATION) + PAD_R - wide_w).abs() < 0.01);
         assert_eq!(wide_w, 1600.0);
-        assert_eq!(wide.width(COL_CHAR), narrow.width(COL_CHAR));
+        // A narrow row gives way in the characteristic column first (N1 of the 0.2.0 review).
+        assert!(narrow.width(COL_CHAR) < wide.width(COL_CHAR));
         assert!(wide.width(COL_MESSAGE) > mid.width(COL_MESSAGE));
         // The duration is right-aligned with its heading.
         assert_eq!(wide.align(COL_DURATION), Align::Max);
@@ -744,6 +979,78 @@ mod tests {
         let c = c.unwrap();
         assert_eq!(c.width(COL_CHAR), CHAR_MAX);
         assert_eq!(c.width(COL_HEX), HEX_MAX);
+    }
+
+    /// 760 px: a row that is too narrow even with the value columns squeezed drops the role, the
+    /// duration and then the address, so the message column (and the macro chip at its head) is in view
+    /// without scrolling sideways; a roomy row shows all nine.
+    #[test]
+    fn a_narrow_row_drops_role_and_duration_before_it_scrolls() {
+        let ctx = ctx();
+        let mut got = None;
+        run_frame(&ctx, |ui| {
+            let fonts = Fonts::of(ui);
+            let heads = ColumnHeadings::new(
+                ui,
+                &HEADING_KEYS
+                    .map(|k| t(k).into_owned())
+                    .each_ref()
+                    .map(String::as_str),
+            );
+            let hw = heads.widths();
+            let seen = Seen {
+                char_w: CHAR_MAX,
+                hex_w: HEX_MAX,
+            };
+            got = Some((
+                columns(ui, &fonts, &hw, seen, 640.0),
+                columns(ui, &fonts, &hw, seen, 1600.0).0,
+            ));
+        });
+        let ((cols, total), wide) = got.unwrap();
+        assert!(cols.is_shown(COL_MESSAGE));
+        assert!(!cols.is_shown(COL_ROLE) && !cols.is_shown(COL_DURATION));
+        assert!(
+            cols.is_shown(COL_HEX) && cols.is_shown(COL_CHAR),
+            "the values stay"
+        );
+        assert!(
+            total <= 640.0 + 0.01,
+            "{total}: the row fits, no side scroll"
+        );
+        assert!(cols.width(COL_MESSAGE) >= MESSAGE_MIN);
+        assert!((0..COL_COUNT).all(|i| wide.is_shown(i)));
+    }
+
+    /// A row a little too narrow for the widest values still shows the whole message column: the
+    /// characteristic and HEX columns shrink instead of the table scrolling sideways.
+    #[test]
+    fn a_slightly_narrow_row_squeezes_the_value_columns_not_the_message() {
+        let ctx = ctx();
+        let mut got = None;
+        run_frame(&ctx, |ui| {
+            let fonts = Fonts::of(ui);
+            let heads = ColumnHeadings::new(
+                ui,
+                &HEADING_KEYS
+                    .map(|k| t(k).into_owned())
+                    .each_ref()
+                    .map(String::as_str),
+            );
+            let hw = heads.widths();
+            let seen = Seen {
+                char_w: CHAR_MAX,
+                hex_w: HEX_MAX,
+            };
+            // The least width of a row whose columns are not squeezed.
+            let (wide, wide_w) = columns(ui, &fonts, &hw, seen, 5000.0);
+            let full = wide_w - (wide.width(COL_MESSAGE) - MESSAGE_MIN);
+            got = Some((full, columns(ui, &fonts, &hw, seen, full - 150.0)));
+        });
+        let (full, (cols, total)) = got.unwrap();
+        assert!((total - (full - 150.0)).abs() < 0.01, "{total} vs {full}");
+        assert!(cols.width(COL_MESSAGE) >= MESSAGE_MIN);
+        assert!(cols.width(COL_CHAR) < CHAR_MAX && cols.width(COL_HEX) < HEX_MAX);
     }
 
     /// COL-2: the selected row has an accent bar that is 3:1 against the row's tint.

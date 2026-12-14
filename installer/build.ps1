@@ -8,8 +8,10 @@
 # cargo and node are looked up on PATH only.
 # Run it only in the public repository or in an export-public.mjs copy of it: the build stops
 # unless the Bluetooth SIG name tables are the stubs (they are not redistributable).
-# Steps: SIG stub check -> rustflags environment check -> release build
-#        -> exe import check (no C runtime DLL) -> third-party notices check -> installer -> zip.
+# Steps: SIG stub check -> rustflags environment check -> path hiding (--remap-path-prefix) ->
+#        release build -> exe import check (no C runtime DLL) -> user path check of the exe
+#        -> third-party notices check -> installer -> zip.
+# The environment variable the script sets is restored when it ends.
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -29,6 +31,41 @@ function Get-TomlVersion {
         }
     }
     return $null
+}
+
+function Get-FullPath {
+    param([string]$Path)
+    return [IO.Path]::GetFullPath($Path).TrimEnd('\')
+}
+
+function Get-ShortPath {
+    # 8.3 short name of an existing folder, or $null.
+    param([string]$Path)
+    try {
+        $fso = New-Object -ComObject Scripting.FileSystemObject
+        return $fso.GetFolder($Path).ShortPath.TrimEnd('\')
+    } catch {
+        return $null
+    }
+}
+
+function Find-UserPath {
+    # Counts of each needle in the file's bytes, ASCII and UTF-16LE, case-insensitive. Returns hits.
+    param([string]$File, [string[]]$Needles)
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $text = $latin1.GetString([IO.File]::ReadAllBytes($File))
+    $hits = @()
+    foreach ($needle in $Needles) {
+        $forms = @(
+            @{ Encoding = 'ASCII'; Pattern = $needle },
+            @{ Encoding = 'UTF-16LE'; Pattern = $latin1.GetString([Text.Encoding]::Unicode.GetBytes($needle)) }
+        )
+        foreach ($f in $forms) {
+            $n = [regex]::Matches($text, [regex]::Escape($f.Pattern), 'IgnoreCase').Count
+            if ($n -gt 0) { $hits += ('{0} ({1}): {2}' -f $needle, $f.Encoding, $n) }
+        }
+    }
+    return $hits
 }
 
 function Find-Tool {
@@ -95,6 +132,43 @@ foreach ($var in @('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS')) {
     }
 }
 
+# --- 2b. Path hiding: no path of this PC (account name) in the exe. Folders: cargo home (registry
+# sources), rustup home (std sources), the repository and the target folder (build script output).
+# rustc applies the last matching --remap-path-prefix, so the target folder comes after the
+# repository. The target-specific variable is used because RUSTFLAGS would replace the +crt-static
+# of .cargo\config.toml; +crt-static is repeated here so this variable can never drop it. The
+# build has no explicit --target, and the variable of the host triple applies to it. No C code is
+# compiled on Windows (the cc crate is only reached by Android, Haiku and Wayland dependencies),
+# so there is no CFLAGS /d1trimfile: here. ---
+$rustflagsVar = 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS'
+$savedRustflags = [Environment]::GetEnvironmentVariable($rustflagsVar, 'Process')
+if (-not [string]::IsNullOrEmpty($savedRustflags)) {
+    throw "$rustflagsVar is set ('$savedRustflags'). It replaces the rustflags of this script. Clear it and run again."
+}
+try {
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$rustupHome = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE '.rustup' }
+$eap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $metaJson = (& $cargo metadata --format-version 1 --no-deps) -join "`n" } finally { $ErrorActionPreference = $eap }
+if ($LASTEXITCODE -ne 0) { throw "cargo metadata failed (exit code $LASTEXITCODE)" }
+$targetDir = ($metaJson | ConvertFrom-Json).target_directory
+$remap = [ordered]@{
+    (Get-FullPath $cargoHome) = '/cargo'
+    (Get-FullPath $rustupHome) = '/rustup'
+    (Get-FullPath $root) = '/build'
+    (Get-FullPath $targetDir) = '/target'
+}
+foreach ($p in $remap.Keys) {
+    # The variable is split at spaces, so a folder with a space cannot be remapped this way.
+    if ($p -match '\s') { throw "Folder path has a space and cannot be hidden with $rustflagsVar : $p" }
+}
+$rustflags = (@('-C target-feature=+crt-static') +
+    ($remap.Keys | ForEach-Object { "--remap-path-prefix=$_=$($remap[$_])" })) -join ' '
+[Environment]::SetEnvironmentVariable($rustflagsVar, $rustflags, 'Process')
+Write-Host '== path hiding'
+$remap.Values | ForEach-Object { Write-Host "  --remap-path-prefix=<...>=$_" }
+
 # --- 3. Release build ---
 Write-Host '== cargo build -p app-egui --release --features sim'
 & $cargo build -p app-egui --release --features sim
@@ -104,6 +178,27 @@ if ($LASTEXITCODE -ne 0) { throw "cargo build failed (exit code $LASTEXITCODE)" 
 Write-Host '== exe import check'
 & (Join-Path $PSScriptRoot 'check-imports.ps1') -Path 'target\release\bleworker.exe'
 if ($LASTEXITCODE -ne 0) { throw "exe import check failed (exit code $LASTEXITCODE)" }
+
+# --- 4b. User path check of the exe: no profile folder, account name, cargo folder or repository
+# path, in their long and 8.3 short forms ---
+Write-Host '== user path check'
+$needles = @()
+foreach ($p in @($env:USERPROFILE, $cargoHome, $rustupHome, $root, $targetDir)) {
+    if (-not $p) { continue }
+    $long = Get-FullPath $p
+    $needles += $long
+    $short = Get-ShortPath $long
+    if ($short -and $short -ne $long) { $needles += $short }
+}
+if ($env:USERNAME) { $needles += $env:USERNAME }
+$needles += '.cargo'
+$needles = @($needles | Select-Object -Unique)
+$hits = @(Find-UserPath -File 'target\release\bleworker.exe' -Needles $needles)
+if ($hits.Count -gt 0) {
+    $hits | ForEach-Object { Write-Host "  $_" }
+    throw "The exe contains a path of this PC ($($hits.Count) kind(s) of hit above)."
+}
+Write-Host ('  0 hits ({0} needles, ASCII and UTF-16LE)' -f $needles.Count)
 
 # --- 5. Third-party notices must be up to date ---
 Write-Host '== third-party notices check'
@@ -161,4 +256,7 @@ foreach ($f in @($setup, $zip)) {
     Write-Host ('{0}' -f $item.FullName)
     Write-Host ('  size:   {0:N0} bytes ({1:N1} MB)' -f $item.Length, ($item.Length / 1MB))
     Write-Host ('  sha256: {0}' -f $hash)
+}
+} finally {
+    [Environment]::SetEnvironmentVariable($rustflagsVar, $savedRustflags, 'Process')
 }

@@ -61,6 +61,12 @@ pub struct DefsPage {
 }
 
 impl DefsPage {
+    /// Whether one of the page's dialogs (import, path prompt, enum values) is open: the window
+    /// behind a card is disabled (SRF-2).
+    pub fn card_open(&self) -> bool {
+        self.import_modal.is_some() || self.files.prompt_open() || self.parsers.card_open()
+    }
+
     pub fn new() -> DefsPage {
         DefsPage {
             draft: Draft::new(normalize_defs),
@@ -398,4 +404,37 @@ impl Default for DefsPage {
 
 fn fail(model: &mut Model, e: &CoreError, title_key: &str, now: f64) {
     toast::push_error(&mut model.toasts, e, Some(t(title_key).into_owned()), now);
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+    use crate::fit_tests::{PAGE_H, PAGE_W, bridge};
+    use crate::widgets::test_util::assert_fits;
+
+    fn fits(what: &str, tab: SubTab) {
+        assert_fits(what, PAGE_W, PAGE_H, None, move |ctx| {
+            let bridge = bridge(ctx);
+            let mut model = Model::default();
+            model.defs.set(crate::fit_tests::definitions());
+            let mut page = DefsPage::new();
+            page.tab = tab;
+            move |ui: &mut Ui| {
+                page.poll(&bridge, &mut model, 0.0);
+                page.show(ui, &bridge, &mut model)
+            }
+        });
+    }
+
+    #[test]
+    fn the_uuid_names_fit_760() {
+        fits("definitions, UUID names", SubTab::Names);
+    }
+
+    /// The parser's field table scrolls sideways on purpose; the check looks at what it draws
+    /// outside the scroll area's viewport.
+    #[test]
+    fn the_parser_editor_fits_760() {
+        fits("definitions, parsers", SubTab::Parsers);
+    }
 }

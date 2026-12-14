@@ -86,6 +86,17 @@ pub struct MacrosPage {
 }
 
 impl MacrosPage {
+    /// Selects `draft` for editing (tests).
+    #[cfg(test)]
+    pub fn select_for_test(&mut self, draft: crate::model::macros::edit::MacroDraft) {
+        self.draft.load(Some(draft));
+    }
+    /// Whether the import dialog or the path prompt (cards) is open: the window behind a card is
+    /// disabled (SRF-2).
+    pub fn card_open(&self) -> bool {
+        self.import_modal.is_some() || self.files.prompt_open()
+    }
+
     /// Starts loading the saved macros (progress events are collected from now on).
     pub fn new(bridge: &Bridge) -> MacrosPage {
         MacrosPage {
@@ -602,76 +613,68 @@ impl MacrosPage {
         let mut delete = false;
         let mut revert = false;
         let mut save = false;
-        egui::Frame::NONE
-            .fill(p.surface_2)
-            .inner_margin(egui::Margin::symmetric(12, 0))
-            .show(ui, |ui| {
-                ui.set_height(36.0);
-                ui.set_width(ui.available_width());
-                ui.horizontal_centered(|ui| {
-                    let name = if snapshot.name.is_empty() {
-                        t("macros.unnamed").into_owned()
-                    } else {
-                        snapshot.name.clone()
-                    };
-                    ui.add(egui::Label::new(RichText::new(name).strong().color(p.fg)).truncate());
-                    if dirty {
-                        ed::badge(ui, &t("macros.unsaved"), p.warn);
-                    }
-                    if errors > 0 {
-                        ed::badge(
-                            ui,
-                            &t_with("macros.errorCount", &[("count", &errors.to_string())]),
-                            p.err,
-                        );
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        // BTN-2: [Run] is this page's one primary button; [Save] is secondary.
-                        let save_btn = icons::button(
-                            ui,
-                            ButtonKind::Default,
-                            Some(if saving {
-                                Icon::LoaderCircle
-                            } else {
-                                Icon::Save
-                            }),
-                            &t("common.save"),
-                            dirty && errors == 0 && !saving,
-                        );
-                        let save_btn = widgets::why_disabled(
-                            save_btn,
-                            widgets::save_blocked(dirty, errors, saving).as_deref(),
-                        );
-                        save = save_btn.clicked();
-                        let revert_btn = icons::button(
-                            ui,
-                            ButtonKind::Default,
-                            Some(Icon::RotateCcw),
-                            &t("macros.revert"),
-                            dirty,
-                        );
-                        revert = widgets::why_disabled(
-                            revert_btn,
-                            widgets::revert_blocked(dirty).as_deref(),
-                        )
+        crate::widgets::opaque_frame(ui, p.surface_2, egui::Margin::symmetric(12, 0), |ui| {
+            ui.set_height(36.0);
+            ui.set_width(ui.available_width());
+            ui.horizontal_centered(|ui| {
+                let name = if snapshot.name.is_empty() {
+                    t("macros.unnamed").into_owned()
+                } else {
+                    snapshot.name.clone()
+                };
+                ui.add(egui::Label::new(RichText::new(name).strong().color(p.fg)).truncate());
+                if dirty {
+                    ed::badge(ui, &t("macros.unsaved"), p.warn);
+                }
+                if errors > 0 {
+                    ed::badge(
+                        ui,
+                        &t_with("macros.errorCount", &[("count", &errors.to_string())]),
+                        p.err,
+                    );
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    // BTN-2: [Run] is this page's one primary button; [Save] is secondary.
+                    let save_btn = icons::button(
+                        ui,
+                        ButtonKind::Default,
+                        Some(if saving {
+                            Icon::LoaderCircle
+                        } else {
+                            Icon::Save
+                        }),
+                        &t("common.save"),
+                        dirty && errors == 0 && !saving,
+                    );
+                    let save_btn = widgets::why_disabled(
+                        save_btn,
+                        widgets::save_blocked(dirty, errors, saving).as_deref(),
+                    );
+                    save = save_btn.clicked();
+                    let revert_btn = icons::button(
+                        ui,
+                        ButtonKind::Default,
+                        Some(Icon::RotateCcw),
+                        &t("macros.revert"),
+                        dirty,
+                    );
+                    revert = widgets::why_disabled(
+                        revert_btn,
+                        widgets::revert_blocked(dirty).as_deref(),
+                    )
+                    .clicked();
+                    // Medium icon button.
+                    delete = icons::icon_button_md(ui, Icon::Trash2, &t("common.delete"), false)
                         .clicked();
-                        // Medium icon button.
-                        delete =
-                            icons::icon_button_md(ui, Icon::Trash2, &t("common.delete"), false)
-                                .clicked();
-                        export_one = icons::icon_button_md(
-                            ui,
-                            Icon::Download,
-                            &t("macros.exportThis"),
-                            false,
-                        )
-                        .clicked();
-                        duplicate =
-                            icons::icon_button_md(ui, Icon::Copy, &t("macros.duplicate"), false)
-                                .clicked();
-                    });
+                    export_one =
+                        icons::icon_button_md(ui, Icon::Download, &t("macros.exportThis"), false)
+                            .clicked();
+                    duplicate =
+                        icons::icon_button_md(ui, Icon::Copy, &t("macros.duplicate"), false)
+                            .clicked();
                 });
             });
+        });
         let r = ui.min_rect();
         ui.painter()
             .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -906,4 +909,195 @@ fn internal_error(model: &mut Model, detail: &str, title_key: &str, now: f64) {
 
 fn warn(model: &mut Model, title: String, now: f64) {
     model.toasts.push(ToastKind::Warn, title, None, now);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bridge::{Backend, Bridge};
+    use crate::model::macros::edit::{StepType, new_macro, new_step};
+    use crate::widgets::test_util::{for_each_shape, test_ctx};
+    use ble_core::types::{MacroProgress, MacroRunState};
+
+    fn progress(id: &str, state: MacroRunState, step: Option<u32>, passed: u32) -> MacroProgress {
+        MacroProgress {
+            run_id: "r1".into(),
+            macro_id: id.into(),
+            address: "00:00:5E:00:53:01".into(),
+            state,
+            iteration: 0,
+            step_index: step,
+            message: None,
+            elapsed_ms: 91.8,
+            passed_iterations: passed,
+            failed_iterations: 0,
+        }
+    }
+
+    /// The same in both languages and with every kind of step (the check of all pages).
+    #[test]
+    fn the_macro_page_fits_760_in_both_languages() {
+        for t in [
+            StepType::Connect,
+            StepType::Write,
+            StepType::Read,
+            StepType::Subscribe,
+            StepType::WaitNotify,
+            StepType::Delay,
+            StepType::Comment,
+            StepType::Disconnect,
+        ] {
+            fits_with_step(t);
+        }
+    }
+
+    fn fits_with_step(t: StepType) {
+        use crate::fit_tests::{PAGE_H, PAGE_W, bridge};
+        crate::widgets::test_util::assert_fits(
+            &format!("macros, {t:?} step"),
+            PAGE_W,
+            PAGE_H,
+            None,
+            |ctx| {
+                let bridge = bridge(ctx);
+                let mut model = Model::default();
+                let mut page = MacrosPage::new(&bridge);
+                let mut draft = new_macro("UART");
+                draft.description = "A description long enough to fill a line of the form".into();
+                for t in [StepType::Connect, t] {
+                    // A short UUID: the text of a field longer than the field is clipped on purpose.
+                    draft.steps.push(new_step(t, "2A00"));
+                }
+                let id = draft.id.clone();
+                let def = crate::model::macros::edit::to_macro_def(&draft).expect("a valid macro");
+                model.macros.set_list(vec![def]);
+                page.draft.load(Some(draft));
+                for p in [
+                    progress(&id, MacroRunState::Running, Some(0), 0),
+                    progress(&id, MacroRunState::StepFail, Some(1), 0),
+                    progress(&id, MacroRunState::Failed, None, 0),
+                ] {
+                    model.macros.apply_progress(&p, 1000.0);
+                }
+                move |ui: &mut Ui| page.show(ui, &bridge, &mut model)
+            },
+        );
+    }
+
+    /// At 760 px the page's right column is about 420 wide: everything in it (the run bar, its
+    /// status row and progress bar, the form's inputs, the steps) stays inside it, nothing is cut
+    /// at the window's right edge. The text is also tried 15 % and 30 % larger, as Linux's
+    /// Noto Sans CJK is wider than Windows' Malgun Gothic.
+    #[test]
+    fn the_macro_page_fits_the_window_at_760() {
+        for (grow, width) in [1.0_f32, 1.15, 1.3]
+            .into_iter()
+            .flat_map(|g| [(g, 1100.0 - 77.0), (g, 760.0 - 77.0)])
+        {
+            let ctx = test_ctx();
+            ctx.all_styles_mut(|s| {
+                for f in s.text_styles.values_mut() {
+                    f.size *= grow;
+                }
+            });
+            let dir = std::env::temp_dir()
+                .join(format!("app-egui-macros-760-{grow}-{}", std::process::id()));
+            let bridge = Bridge::start(dir, ctx.clone(), Backend::Null).expect("bridge");
+            let mut model = Model::default();
+            let mut page = MacrosPage::new(&bridge);
+            let mut draft = new_macro("UART");
+            draft.description = "A description long enough to fill a line of the form".into();
+            for t in [
+                StepType::Connect,
+                StepType::Write,
+                StepType::Read,
+                StepType::Disconnect,
+            ] {
+                draft
+                    .steps
+                    .push(new_step(t, "00002a00-0000-1000-8000-00805f9b34fb"));
+            }
+            let id = draft.id.clone();
+            // The page shows its editor only once the list is loaded.
+            let def = crate::model::macros::edit::to_macro_def(&draft).expect("a valid macro");
+            model.macros.set_list(vec![def]);
+            page.draft.load(Some(draft));
+            for p in [
+                progress(&id, MacroRunState::Running, Some(0), 0),
+                progress(&id, MacroRunState::StepOk, Some(0), 0),
+                progress(&id, MacroRunState::IterationDone, None, 1),
+                progress(&id, MacroRunState::Done, None, 1),
+            ] {
+                model.macros.apply_progress(&p, 1000.0);
+            }
+            // The window is 1100 or 760 wide; the navigation rail takes 77 of it.
+            let mut cut: Vec<(String, f32)> = Vec::new();
+            let mut dots: Vec<egui::epaint::CircleShape> = Vec::new();
+            let mut words: Vec<(String, egui::Rect)> = Vec::new();
+            for _ in 0..6 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 600.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| page.show(ui, &bridge, &mut model));
+                out.textures_delta.clear();
+                cut.clear();
+                dots.clear();
+                words.clear();
+                crate::widgets::test_util::for_each_text(&out, &mut |t| {
+                    words.push((
+                        t.galley.text().to_owned(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
+                    ));
+                });
+                for_each_shape(&out, &mut |s| {
+                    // The passed / failed dots of the status row (the run panel is above y 300).
+                    if let egui::Shape::Circle(c) = s
+                        && c.center.y < 300.0
+                        && c.center.x > 260.0
+                    {
+                        dots.push(*c);
+                    }
+                    let r = s.visual_bounding_rect();
+                    // (A shape as wide as the window is a background.)
+                    if r.is_finite() && r.width() < width - 1.0 && r.right() > width + 0.5 {
+                        let what: String = format!("{s:?}").chars().take(60).collect();
+                        cut.push((what, r.right()));
+                    }
+                });
+            }
+            // Two dots, drawn as circles of the old size (a glyph in the text was larger).
+            assert_eq!(
+                dots.iter().map(|d| d.radius).collect::<Vec<_>>(),
+                [3.5, 3.5],
+                "text x{grow}, {width}: the status dots"
+            );
+            // Each dot is at the left of its own word, at the middle of the word's height (also
+            // when the row wraps and the group is on a second line).
+            for (dot, key) in dots.iter().zip(["macros.run.passed", "macros.run.failed"]) {
+                let word = crate::i18n::t(key);
+                let (_, rect) = words
+                    .iter()
+                    .find(|(text, r)| text.starts_with(word.as_ref()) && r.center().y < 300.0)
+                    .unwrap_or_else(|| panic!("the word {word:?} was drawn"));
+                assert!(
+                    dot.center.y >= rect.top() && dot.center.y <= rect.bottom(),
+                    "text x{grow}, {width}: dot y {} outside the word's rows {rect:?}",
+                    dot.center.y
+                );
+                assert!(
+                    dot.center.x + dot.radius <= rect.left(),
+                    "text x{grow}, {width}: the dot ({}) is not left of the word ({rect:?})",
+                    dot.center.x + dot.radius
+                );
+            }
+            assert!(
+                cut.is_empty(),
+                "text x{grow}: cut at the right edge ({width}): {cut:#?}"
+            );
+        }
+    }
 }

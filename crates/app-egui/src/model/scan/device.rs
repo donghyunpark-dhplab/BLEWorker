@@ -812,7 +812,7 @@ pub(crate) mod tests {
             d.ref_power,
             RefPower {
                 dbm: -61.0,
-                source: RefPowerSource::Beacon
+                source: RefPowerSource::IBeacon
             }
         );
     }
@@ -843,7 +843,7 @@ pub(crate) mod tests {
             d.ref_power,
             RefPower {
                 dbm: -18.0 - 41.0,
-                source: RefPowerSource::Beacon
+                source: RefPowerSource::Eddystone
             }
         );
     }

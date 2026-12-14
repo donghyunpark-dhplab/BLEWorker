@@ -140,7 +140,7 @@ pub struct UiModel {
 pub const LOG_DOCK_MIN_HEIGHT: f32 = 120.0;
 pub const LOG_DOCK_DEFAULT_HEIGHT: f32 = 260.0;
 /// Height of the dock when collapsed (header row only).
-pub const LOG_DOCK_HEADER_HEIGHT: f32 = 30.0;
+pub const LOG_DOCK_HEADER_HEIGHT: f32 = 34.0;
 /// Minimum height kept for the work area above the dock.
 pub const WORK_AREA_MIN: f32 = 160.0;
 /// The dock starts open only if the screen above it keeps at least this height (decision 4-7):
@@ -315,10 +315,17 @@ mod tests {
         d.drag_begin();
         d.drag_to(-200.0, total);
         assert!(!d.collapsed);
-        assert_eq!(d.height, 230.0);
+        assert_eq!(d.height, 200.0 + LOG_DOCK_HEADER_HEIGHT);
         d.drag_end();
         d.drag_to(-50.0, total); // no drag in progress → ignored
-        assert_eq!(d.height, 230.0);
+        assert_eq!(d.height, 200.0 + LOG_DOCK_HEADER_HEIGHT);
+    }
+
+    /// The header band is as high as the fields in it (the search field is 34 high): they are
+    /// not cut at the top.
+    #[test]
+    fn the_dock_header_is_as_high_as_a_field() {
+        assert_eq!(LOG_DOCK_HEADER_HEIGHT, worker_ui::theme::FIELD_HEIGHT);
     }
 
     #[test]

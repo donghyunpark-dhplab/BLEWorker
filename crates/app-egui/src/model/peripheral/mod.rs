@@ -400,6 +400,7 @@ mod tests {
             handle: None,
             value: Some("01".into()),
             decoded: None,
+            origin: None,
             ok: true,
             message: None,
             duration_ms: None,

@@ -27,6 +27,26 @@ pub fn push_error(toasts: &mut ToastModel, err: &CoreError, title: Option<String
     );
 }
 
+/// [`push_error` with a context title] plus what to do about it: `advice` follows the translated
+/// error name in the hint line (N1 of the 0.2.0 review: a failed connect said what failed, not
+/// what to try).
+pub fn push_error_with_advice(
+    toasts: &mut ToastModel,
+    err: &CoreError,
+    title: String,
+    advice: &str,
+    now: f64,
+) {
+    tracing::warn!(code = err.code.as_str(), message = %err.message, context = ?title, "error shown to user");
+    toasts.push_with_hint(
+        ToastKind::Error,
+        title,
+        Some(format!("{} {advice}", error_title(err))),
+        Some(err.message.clone()),
+        now,
+    );
+}
+
 /// Moves the toasts queued in `inbox` (the model's queue, filled by the screens) to `stack`
 /// (`worker_ui::toast::Toasts`, TST-2) and draws the stack bottom-right, `bottom_inset` above the
 /// window's bottom edge (the status bar). The stack runs the timers (4 s, errors 8 s), pauses
@@ -90,5 +110,30 @@ mod tests {
         );
         assert!(rect.right() <= ctx.content_rect().right(), "{rect:?}");
         assert_crate_text_sizes(&out.unwrap(), "toasts");
+    }
+}
+
+#[cfg(test)]
+mod advice_tests {
+    use super::*;
+
+    /// A failed connect says what to try after what failed: the advice follows the error's name
+    /// in the hint, and the backend's own message stays the detail.
+    #[test]
+    fn the_advice_follows_the_error_name_in_the_hint() {
+        let mut toasts = ToastModel::default();
+        push_error_with_advice(
+            &mut toasts,
+            &CoreError::internal("boom"),
+            "Could not connect".to_owned(),
+            "Check that it advertises.",
+            0.0,
+        );
+        let toast = &toasts.toasts()[0];
+        assert_eq!(toast.title, "Could not connect");
+        let hint = toast.hint.as_deref().unwrap();
+        assert!(hint.ends_with("Check that it advertises."), "{hint}");
+        assert!(hint.starts_with(&error_title(&CoreError::internal("boom"))));
+        assert_eq!(toast.detail.as_deref(), Some("boom"));
     }
 }

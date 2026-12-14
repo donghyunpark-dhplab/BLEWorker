@@ -8,9 +8,9 @@ use eframe::egui::{
     self, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, TextStyle, Ui, pos2, vec2,
 };
 
-use crate::i18n::t;
+use crate::i18n::{t, t_with};
 use crate::model::conn::ConnModel;
-use crate::model::conn::view::{prop_key, prop_short_key, sorted_properties};
+use crate::model::conn::view::{hex_to_ascii, prop_key, prop_short_key, sorted_properties};
 use crate::model::fmt::{format_handle, format_hex};
 use crate::names::{GattNameKind, short_uuid, uuid_secondary_vendor};
 use crate::theme::Palette;
@@ -295,6 +295,15 @@ fn char_rows(
                     .map(|p| t(&prop_key(p)).into_owned())
                     .collect();
                 ui.label(props.join(", "));
+                // The row's value is shown in hex; the tooltip adds the whole value and its
+                // text (ASCII), which the detail pane shows too.
+                if let Some(v) = rt
+                    .and_then(|r| r.value.as_deref())
+                    .filter(|v| !v.is_empty())
+                {
+                    ui.label(egui::RichText::new(format_hex(v, None)).monospace());
+                    ui.label(t_with("gatt.treeValueAscii", &[("text", &hex_to_ascii(v))]));
+                }
             });
         }
     }

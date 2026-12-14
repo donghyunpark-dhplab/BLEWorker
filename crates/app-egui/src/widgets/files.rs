@@ -16,7 +16,7 @@ use ble_core::CoreError;
 use crate::bridge::{Bridge, Pending};
 use crate::i18n::t;
 use crate::widgets::editor::{self, FieldStyle};
-use crate::widgets::icons::{self, ButtonKind};
+use worker_ui::dialog::Answer;
 
 /// Outcome of an open / save dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,32 +206,39 @@ pub fn path_prompt(
     prompt: &mut PathPrompt,
 ) -> Option<PromptResult> {
     let p = crate::theme::current(ctx);
-    let (out, closed) = editor::modal(ctx, id_salt, 520.0, title, |ui| {
-        let mut out = None;
-        ui.add(egui::Label::new(egui::RichText::new(hint).color(p.fg_muted)).wrap());
-        ui.add_space(6.0);
-        let edit = editor::text_field(ui, &mut prompt.text, FieldStyle::default().mono());
-        if prompt.focus {
-            edit.request_focus();
-            prompt.focus = false;
-        }
-        if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-            out = Some(PromptResult::Submit(PathBuf::from(prompt.text.trim())));
-        }
-        editor::modal_footer(ui, |ui| {
-            let can = !prompt.text.trim().is_empty();
-            if icons::button(ui, ButtonKind::Primary, None, ok_label, can).clicked() {
-                out = Some(PromptResult::Submit(PathBuf::from(prompt.text.trim())));
+    let can = !prompt.text.trim().is_empty();
+    let blocked = (!can).then(|| t("common.blocked_enterPath"));
+    let (enter, answer) = editor::card(
+        ctx,
+        id_salt,
+        520.0,
+        title,
+        ok_label,
+        blocked.as_deref(),
+        |ui| {
+            let mut enter = false;
+            ui.add(egui::Label::new(egui::RichText::new(hint).color(p.fg_muted)).wrap());
+            ui.add_space(6.0);
+            let edit = editor::text_field(ui, &mut prompt.text, FieldStyle::default().mono());
+            if prompt.focus {
+                edit.request_focus();
+                prompt.focus = false;
             }
-            if icons::button(ui, ButtonKind::Default, None, &t("common.cancel"), true).clicked() {
-                out = Some(PromptResult::Cancel);
+            if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                enter = true;
             }
-        });
-        out
-    });
+            enter
+        },
+    );
+    let submit = PromptResult::Submit(PathBuf::from(prompt.text.trim()));
+    let out = match answer {
+        Some(Answer::Primary) => Some(submit),
+        Some(Answer::Cancel) => Some(PromptResult::Cancel),
+        None if enter == Some(true) => Some(submit),
+        None => None,
+    };
     match out {
         Some(PromptResult::Submit(p)) if p.as_os_str().is_empty() => None,
-        None if closed => Some(PromptResult::Cancel),
         other => other,
     }
 }
@@ -286,6 +293,11 @@ impl FileFlow {
         if !self.busy() {
             self.wanted = Some(Wanted::Export { file_name, content });
         }
+    }
+
+    /// The in-app path prompt (a card) is open.
+    pub fn prompt_open(&self) -> bool {
+        self.prompt.is_some()
     }
 
     /// A request, dialog, prompt, read or write is under way.
@@ -410,6 +422,20 @@ impl FileFlow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The in-app path prompt is a card over a scrim like the others (SRF-2); nothing is
+    /// decided while the user has not answered.
+    #[test]
+    fn the_path_prompt_is_a_card() {
+        let ctx = crate::widgets::test_util::test_ctx();
+        let mut prompt = PathPrompt::new(Path::new("/tmp/x.json"));
+        for _ in 0..3 {
+            worker_ui::test_support::run_frame(&ctx, |ui| {
+                assert!(path_prompt(ui.ctx(), "t", "Title", "Hint", "Save", &mut prompt).is_none());
+            });
+        }
+        assert!(worker_ui::card::is_open(&ctx));
+    }
 
     #[test]
     fn file_names_are_made_safe() {

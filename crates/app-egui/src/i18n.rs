@@ -251,7 +251,28 @@ pub fn set_locale(locale: Locale) {
     );
 }
 
+#[cfg(test)]
+thread_local! {
+    /// A locale for this test thread only (the global one is shared by the tests that run in
+    /// parallel): see [`with_test_locale`].
+    static TEST_LOCALE: std::cell::Cell<Option<Locale>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with `locale` as the locale of this thread (tests only), without touching the
+/// process-wide one.
+#[cfg(test)]
+pub fn with_test_locale<R>(locale: Locale, f: impl FnOnce() -> R) -> R {
+    let before = TEST_LOCALE.with(|c| c.replace(Some(locale)));
+    let out = f();
+    TEST_LOCALE.with(|c| c.set(before));
+    out
+}
+
 pub fn locale() -> Locale {
+    #[cfg(test)]
+    if let Some(l) = TEST_LOCALE.with(std::cell::Cell::get) {
+        return l;
+    }
     if LOCALE.load(Ordering::Relaxed) == 0 {
         Locale::Ko
     } else {

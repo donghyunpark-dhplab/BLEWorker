@@ -413,6 +413,19 @@ impl PeripheralPage {
         if stop {
             self.stop_server(bridge);
         }
+        // What the page is, in one line (N8 of the 0.2.0 review).
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(12, 4))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(t("peripheral.intro"))
+                            .small()
+                            .color(p.fg_faint),
+                    )
+                    .wrap(),
+                );
+            });
         // NTC-1: a blocking band (no adapter, no peripheral role, radio off) comes first; the
         // folded information band about the platform's limits after it.
         if unsupported {
@@ -592,112 +605,104 @@ impl PeripheralPage {
         let mut start = false;
         let mut stop = false;
         let name_bad = issues.iter().any(|i| i.path == "name");
-        egui::Frame::NONE
-            .fill(p.surface_2)
-            .inner_margin(egui::Margin::symmetric(12, 0))
-            .show(ui, |ui| {
-                ui.set_height(36.0);
-                ui.set_width(ui.available_width());
-                ui.horizontal_centered(|ui| {
-                    if let Some(d) = self.draft.draft_mut() {
-                        ed::text_field(
+        crate::widgets::opaque_frame(ui, p.surface_2, egui::Margin::symmetric(12, 0), |ui| {
+            ui.set_height(36.0);
+            ui.set_width(ui.available_width());
+            ui.horizontal_centered(|ui| {
+                if let Some(d) = self.draft.draft_mut() {
+                    ed::text_field(
+                        ui,
+                        &mut d.name,
+                        FieldStyle::default()
+                            .width(240.0)
+                            .invalid(name_bad)
+                            .hint(&t("peripheral.name")),
+                    );
+                }
+                // Own row so the badges keep their height in the centred header.
+                ui.horizontal(|ui| {
+                    if dirty {
+                        ed::badge(ui, &t("peripheral.unsaved"), p.warn);
+                    }
+                    if errors > 0 {
+                        ed::badge(
                             ui,
-                            &mut d.name,
-                            FieldStyle::default()
-                                .width(240.0)
-                                .invalid(name_bad)
-                                .hint(&t("peripheral.name")),
+                            &t_with("peripheral.errorCount", &[("count", &errors.to_string())]),
+                            p.err,
                         );
                     }
-                    // Own row so the badges keep their height in the centred header.
-                    ui.horizontal(|ui| {
-                        if dirty {
-                            ed::badge(ui, &t("peripheral.unsaved"), p.warn);
-                        }
-                        if errors > 0 {
-                            ed::badge(
-                                ui,
-                                &t_with("peripheral.errorCount", &[("count", &errors.to_string())]),
-                                p.err,
-                            );
-                        }
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if running {
-                            stop = icons::button(
-                                ui,
-                                ButtonKind::Default,
-                                Some(if busy {
-                                    Icon::LoaderCircle
-                                } else {
-                                    Icon::Square
-                                }),
-                                &t("peripheral.stop"),
-                                !busy,
-                            )
-                            .clicked();
-                        } else {
-                            let reason = if unsupported {
-                                Some(t("peripheral.unsupportedShort"))
-                            } else if errors > 0 {
-                                Some(t("peripheral.fixErrors"))
-                            } else {
-                                None
-                            };
-                            let resp = icons::button(
-                                ui,
-                                ButtonKind::Primary,
-                                Some(if busy { Icon::LoaderCircle } else { Icon::Play }),
-                                &t("peripheral.start"),
-                                !unsupported && errors == 0 && !busy,
-                            );
-                            if let Some(r) = reason {
-                                resp.clone().on_hover_text(r.as_ref());
-                            }
-                            start = resp.clicked();
-                        }
-                        let save_btn = icons::button(
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if running {
+                        stop = icons::button(
                             ui,
                             ButtonKind::Default,
-                            Some(if saving {
+                            Some(if busy {
                                 Icon::LoaderCircle
                             } else {
-                                Icon::Save
+                                Icon::Square
                             }),
-                            &t("common.save"),
-                            dirty && errors == 0 && !saving,
-                        );
-                        let save_btn = widgets::why_disabled(
-                            save_btn,
-                            widgets::save_blocked(dirty, errors, saving).as_deref(),
-                        );
-                        save = save_btn.clicked();
-                        let revert_btn = icons::button(
-                            ui,
-                            ButtonKind::Default,
-                            Some(Icon::RotateCcw),
-                            &t("peripheral.revert"),
-                            dirty,
-                        );
-                        revert = widgets::why_disabled(
-                            revert_btn,
-                            widgets::revert_blocked(dirty).as_deref(),
+                            &t("peripheral.stop"),
+                            !busy,
                         )
                         .clicked();
-                        // Medium icon button.
-                        delete =
-                            icons::icon_button_md(ui, Icon::Trash2, &t("common.delete"), false)
-                                .clicked();
-                        duplicate = icons::icon_button_md(
+                    } else {
+                        let reason = if unsupported {
+                            Some(t("peripheral.unsupportedShort"))
+                        } else if errors > 0 {
+                            Some(t("peripheral.fixErrors"))
+                        } else {
+                            None
+                        };
+                        let resp = icons::button(
                             ui,
-                            Icon::Copy,
-                            &t("peripheral.duplicate"),
-                            false,
-                        )
+                            ButtonKind::Primary,
+                            Some(if busy { Icon::LoaderCircle } else { Icon::Play }),
+                            &t("peripheral.start"),
+                            !unsupported && errors == 0 && !busy,
+                        );
+                        if let Some(r) = reason {
+                            resp.clone().on_hover_text(r.as_ref());
+                        }
+                        start = resp.clicked();
+                    }
+                    let save_btn = icons::button(
+                        ui,
+                        ButtonKind::Default,
+                        Some(if saving {
+                            Icon::LoaderCircle
+                        } else {
+                            Icon::Save
+                        }),
+                        &t("common.save"),
+                        dirty && errors == 0 && !saving,
+                    );
+                    let save_btn = widgets::why_disabled(
+                        save_btn,
+                        widgets::save_blocked(dirty, errors, saving).as_deref(),
+                    );
+                    save = save_btn.clicked();
+                    let revert_btn = icons::button(
+                        ui,
+                        ButtonKind::Default,
+                        Some(Icon::RotateCcw),
+                        &t("peripheral.revert"),
+                        dirty,
+                    );
+                    revert = widgets::why_disabled(
+                        revert_btn,
+                        widgets::revert_blocked(dirty).as_deref(),
+                    )
+                    .clicked();
+                    // Medium icon button.
+                    delete = icons::icon_button_md(ui, Icon::Trash2, &t("common.delete"), false)
                         .clicked();
-                    });
+                    duplicate =
+                        icons::icon_button_md(ui, Icon::Copy, &t("peripheral.duplicate"), false)
+                            .clicked();
                 });
             });
+        });
         let r = ui.min_rect();
         ui.painter()
             .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -935,4 +940,112 @@ fn internal_error(model: &mut Model, detail: &str, title_key: &str, now: f64) {
         Some(detail.to_owned()),
         now,
     );
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+    use crate::fit_tests::{PAGE_H, PAGE_W, bridge};
+    use crate::model::peripheral::edit::{new_profile, to_profile};
+    use crate::widgets::test_util::assert_fits;
+    use ble_core::types::PeripheralState;
+
+    /// Every part of the Peripheral page in a 760-pixel window: the GATT editor, the automatic
+    /// responses, the live view (a server is running), and the beacon page with an empty and a
+    /// filled form (the start button was cut off at 1100 with an empty form too). The filled form
+    /// has a short value: the text of a field longer than the field is clipped on purpose.
+    fn fits(what: &str, page_tab: PageTab, editor: EditorTab, running: bool, beacon_data: &str) {
+        fits_at(what, PAGE_W, page_tab, editor, running, beacon_data);
+    }
+
+    fn fits_at(
+        what: &str,
+        width: f32,
+        page_tab: PageTab,
+        editor: EditorTab,
+        running: bool,
+        beacon_data: &str,
+    ) {
+        let data = beacon_data.to_owned();
+        assert_fits(what, width, PAGE_H, None, move |ctx| {
+            let bridge = bridge(ctx);
+            let mut model = Model::default();
+            let profile = to_profile(&new_profile("Demo server")).expect("a valid profile");
+            let mut state = PeripheralState::stopped();
+            if running {
+                state.running = true;
+                state.advertising_status = "started".into();
+                state.profile_id = Some(profile.id.clone());
+                model
+                    .peripheral
+                    .set_loaded(vec![profile.clone()], state.clone());
+                model.peripheral.started(profile, state);
+            } else {
+                model.peripheral.set_loaded(vec![profile], state);
+            }
+            model.peripheral.beacon_draft.data = data.clone();
+            let mut page = PeripheralPage::new(&bridge);
+            page.page_tab = page_tab;
+            page.editor_tab = editor;
+            move |ui: &mut Ui| page.show(ui, &bridge, &mut model)
+        });
+    }
+
+    #[test]
+    fn the_gatt_editor_fits_760() {
+        fits(
+            "peripheral, GATT",
+            PageTab::Server,
+            EditorTab::Gatt,
+            false,
+            "",
+        );
+    }
+
+    #[test]
+    fn the_responders_fit_760() {
+        fits(
+            "peripheral, responders",
+            PageTab::Server,
+            EditorTab::Responders,
+            false,
+            "",
+        );
+    }
+
+    #[test]
+    fn the_live_view_fits_760() {
+        fits(
+            "peripheral, live",
+            PageTab::Server,
+            EditorTab::Live,
+            true,
+            "",
+        );
+    }
+
+    /// The start button was cut off with an empty form in a 1100-pixel window too.
+    #[test]
+    fn the_beacon_page_fits_1100() {
+        fits_at(
+            "beacon, empty, 1100",
+            1100.0 - 77.0,
+            PageTab::Beacon,
+            EditorTab::Gatt,
+            false,
+            "",
+        );
+    }
+
+    #[test]
+    fn the_beacon_page_fits_760() {
+        fits("beacon, empty", PageTab::Beacon, EditorTab::Gatt, false, "");
+        fits(
+            "beacon, filled",
+            PageTab::Beacon,
+            EditorTab::Gatt,
+            false,
+            "0102030405",
+        );
+    }
 }

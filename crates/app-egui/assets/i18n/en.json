@@ -35,7 +35,8 @@
     "blocked_noChanges": "Nothing has changed",
     "blocked_busy": "Saving",
     "unit_ms": "ms",
-    "unit_dbm": "dBm"
+    "unit_dbm": "dBm",
+    "blocked_enterPath": "Enter a path"
   },
   "nav": {
     "scan": "Scanner",
@@ -62,7 +63,8 @@
     "logCount": "Log",
     "mockMode": "Simulation mode",
     "mockModeHint": "Running on simulated devices, without real Bluetooth.",
-    "backendSim": "Simulated"
+    "backendSim": "Simulated",
+    "recordingOffHint": "Live recording is off. Turn it on with the Record button in the log header."
   },
   "scan": {
     "title": "Scanner",
@@ -118,7 +120,9 @@
       "manufacturer": "Manufacturer",
       "type": "Type",
       "count": "Packets",
-      "lastSeen": "Age"
+      "lastSeen": "Age",
+      "kindHint": "The dot colour is the device class: connected, connectable, beacon or other. Hover a dot for its name. P and R after an address are its type (Public, Random).",
+      "addressHint": "P after an address means Public (a fixed address assigned by the maker); R means Random (the device may change it)."
     },
     "badge": {
       "connected": "Connected",
@@ -133,7 +137,9 @@
       "unknown": "Unknown",
       "publicShort": "P",
       "randomShort": "R",
-      "unknownShort": "?"
+      "unknownShort": "?",
+      "publicHint": "Public: a fixed address assigned by the maker (P)",
+      "randomHint": "Random: an address the device may change (R)"
     },
     "advType": {
       "connectableUndirected": "Connectable (ADV_IND)",
@@ -177,8 +183,7 @@
       "distance": "Estimated distance",
       "distanceHint": "Rough distance estimated from RSSI; indoors the error is large. Adjust the path loss exponent on the Radar tab.",
       "refPower": "Reference RSSI (1 m)",
-      "refBeacon": "beacon calibration",
-      "refTxPower": "Tx Power − 41",
+      "refTxPower": "Tx Power AD",
       "refDefault": "default",
       "txPower": "Tx Power",
       "interval": "Advertising interval",
@@ -188,7 +193,6 @@
       "firstSeen": "First seen",
       "lastSeen": "Last seen",
       "ago": "{age} ago",
-      "connectable": "Connectable",
       "chart": "RSSI chart",
       "chartRaw": "Received",
       "chartSmooth": "Smoothed",
@@ -200,7 +204,11 @@
       "scanResponse": "Scan Response",
       "srBadge": "SR",
       "noData": "(no data)",
-      "manufacturer": "Manufacturer"
+      "manufacturer": "Manufacturer",
+      "refPowerHint": "The reference signal strength (RSSI) at 1 m from the device. Distance estimates start from it. Source: {src}",
+      "refIBeacon": "iBeacon",
+      "refAltBeacon": "AltBeacon",
+      "refEddystone": "Eddystone"
     },
     "ad": {
       "flags": "Flags",
@@ -361,7 +369,7 @@
       "windowNormal": "Normal (4 s)",
       "windowLong": "Long (8 s)",
       "sound": "Sound",
-      "soundHint": "Beeps get faster as the signal gets stronger, slightly higher while getting closer, and stop when the signal is lost.",
+      "soundHint": "Turn on to hear beeps that get faster as the signal gets stronger (slightly higher while getting closer, silent when the signal is lost). If you hear nothing, check the PC volume and output device.",
       "volume": "Volume",
       "volumeLow": "Low",
       "volumeMedium": "Medium",
@@ -434,7 +442,7 @@
     "connectingHint": "Make sure the device is advertising and in range.",
     "mtu": "MTU {mtu}",
     "mtuUnknown": "MTU –",
-    "mtuHint": "ATT MTU (GattSession.MaxPduSize). A single Write Without Response can carry up to MTU-3 bytes.",
+    "mtuHint": "The largest chunk of data that can be sent at once (ATT MTU). A single Write Without Response can carry up to MTU-3 bytes.",
     "paired": "Paired",
     "notPaired": "Not paired",
     "servicesCount": "Services {services} · Characteristics {chars}",
@@ -521,7 +529,7 @@
     "valueCount": "{count} values",
     "valueCountHint": "Values received for this characteristic since connecting (Read, Notify, Indicate)",
     "history": "Value history (last {count})",
-    "noParser": "Not decoded. Add a parser for this characteristic UUID in the Definitions tab to see fields.",
+    "noParser": "Not decoded. Add a parser (a definition that splits the value's bytes into fields) for this characteristic UUID in the Definitions tab to see fields.",
     "parserHint": "UUID names and value parsers are managed in the Definitions tab.",
     "openDefs": "Open Definitions",
     "lastError": "Last error",
@@ -566,7 +574,13 @@
     "tabClose_tip": "Close (disconnects)",
     "blocked_enterAddress": "Enter a device address (e.g. AA:BB:CC:DD:EE:FF)",
     "blocked_notConnected": "Not connected",
-    "blocked_fixValue": "Fix the value first"
+    "blocked_fixValue": "Fix the value first",
+    "pairedHint": "This PC has stored a pairing (bond) with the device.",
+    "notPairedHint": "Not paired. Most devices work without pairing; pair when a read or write is refused.",
+    "exceedsMtuWithResponse": "Longer than MTU-3 ({max} bytes). Write With Response may send it in pieces and may fail if the device does not accept long values.",
+    "historyHint": "Click to show or hide the values received on this characteristic.",
+    "treeValueAscii": "ASCII: {text}",
+    "bytesShort": "{count} B"
   },
   "peripheral": {
     "title": "Peripheral",
@@ -634,7 +648,7 @@
       "connectable": "Connectable",
       "connectableHint": "Remote devices can connect to this server",
       "discoverable": "Discoverable",
-      "discoverableHint": "The advertisement is visible to scanning devices",
+      "discoverableHint": "Sets the LE General Discoverable flag in the advertisement's Flags, so scanners that look for discoverable devices list it",
       "flagsHint": "Used for the advertising settings when the server starts.",
       "service": "Service",
       "removeService": "Remove service",
@@ -703,7 +717,7 @@
       "running": "Advertising",
       "stopped": "Stopped",
       "companyId": "Company ID (hex)",
-      "companyHint": "Bluetooth SIG Company ID, e.g. 004C",
+      "companyHint": "Bluetooth SIG Company ID, e.g. 004C. The 0x prefix is optional. In the advertisement it is sent low byte first, as 4C 00.",
       "data": "Manufacturer data (hex)",
       "start": "Start beacon",
       "stop": "Stop beacon",
@@ -716,7 +730,8 @@
       "ibUuidInvalid": "A full 128-bit UUID is required",
       "measuredPower": "Measured power",
       "measuredPowerHint": "RSSI at 1 m, usually −59",
-      "apply": "Apply to fields"
+      "apply": "Apply to fields",
+      "dataHint": "Do not repeat the Company ID here; it is put in front of this data automatically."
     },
     "valueError": {
       "empty": "Enter a value",
@@ -756,7 +771,8 @@
         "badCharacter": "Only hex digits, \"??\" and a trailing \"*\" are allowed"
       }
     },
-    "errorCount_one": "{count} error"
+    "errorCount_one": "{count} error",
+    "intro": "This PC acts as a BLE device (Peripheral): other devices' scanners and apps can see it and connect to it."
   },
   "log": {
     "title": "Packet log",
@@ -854,10 +870,15 @@
       "copyDump": "Copy hex dump",
       "copyText": "Copy as text line",
       "copyJson": "Copy as JSON",
-      "length_one": "{count} byte"
+      "length_one": "{count} byte",
+      "origin": "Sent by"
     },
     "exported_one": "Exported {count} entry",
-    "clearBody": "All log entries will be cleared. This cannot be undone. A live recording file is kept."
+    "clearBody": "All log entries will be cleared. This cannot be undone. A live recording file is kept.",
+    "originMacro": "Macro",
+    "originMacroTip": "Sent by a macro.",
+    "originUser": "User",
+    "filterOrigin": "Sent by"
   },
   "macros": {
     "title": "Macros",
@@ -867,7 +888,7 @@
     "copyName": "{name} copy",
     "unnamed": "(unnamed)",
     "empty": "No macros",
-    "emptyHint": "Use \"New macro\" to build a Write → wait → verify sequence you can run repeatedly.",
+    "emptyHint": "Use \"New macro\" to chain steps you can run repeatedly. Example: Write 01 → wait for Notify → check the reply.",
     "selectHint": "Select a macro",
     "selectHintBody": "Pick one from the list or create a new one.",
     "stepCount": "{count} steps",
@@ -928,7 +949,7 @@
       "stopOnErrorOff": "Only the failed iteration is skipped; the next one continues",
       "stepType": "Step type",
       "charUuid": "Characteristic UUID",
-      "withResponse": "With response",
+      "withResponse": "Write With Response",
       "expect": "Expected value pattern",
       "expectPlaceholder": "e.g. 01??FF* (empty = no check)",
       "match": "Match pattern",
@@ -946,9 +967,9 @@
     },
     "state": {
       "running": "Running",
-      "stepOk": "Running",
-      "stepFail": "Running",
-      "iterationDone": "Running",
+      "stepOk": "Running · step passed",
+      "stepFail": "Running · step failed",
+      "iterationDone": "Running · iteration done",
       "done": "Finished",
       "failed": "Aborted (failed)",
       "stopped": "Stopped"
@@ -966,7 +987,8 @@
       "passed": "Passed",
       "failed": "Failed",
       "startFailed": "Could not start the macro",
-      "stopFailed": "Could not stop the macro"
+      "stopFailed": "Could not stop the macro",
+      "manualHint": "Not in the connected list. Enter the address as AA:BB:CC:DD:EE:FF; the connect step connects to it."
     },
     "import": {
       "title": "Import macros",
@@ -988,7 +1010,8 @@
       "summary_one": "{count} macro can be imported",
       "collisions_one": "{count} macro shares an ID with an existing macro. By default it is added as a copy with a new ID.",
       "rejected_one": "{count} macro skipped",
-      "done_one": "Imported {count} macro"
+      "done_one": "Imported {count} macro",
+      "nothing": "No macros to import"
     },
     "issue": {
       "nameEmpty": "Enter a name",
@@ -1055,7 +1078,7 @@
       "list": "Parsers",
       "add": "Add parser",
       "empty": "No parsers",
-      "emptyHint": "A parser decodes characteristic values (Read/Write/Notify) into named fields shown in the log.",
+      "emptyHint": "A parser splits the bytes of a characteristic value (Read/Write/Notify) into named fields shown in the log and the connection screen.",
       "unnamed": "(unnamed)",
       "newName": "New parser {n}",
       "copyName": "{name} copy",
@@ -1071,7 +1094,7 @@
       "opsAll": "With none selected the parser applies to every op that carries a value.",
       "opsSome": "Applies only to the selected ops.",
       "fields": "Fields",
-      "fieldsHint": "Read top to bottom. Leave the offset empty to continue after the previous field.",
+      "fieldsHint": "Read top to bottom. Leave the offset (the position in bytes) empty to continue after the previous field. A value is calculated as mask, shift, scale, then add.",
       "fieldN": "Field {n}",
       "noFields": "No fields",
       "addField": "Add field",
@@ -1103,7 +1126,10 @@
       "enumLabel": "Label",
       "enumAdd": "Add entry",
       "enumKeyInvalid": "Must be a decimal integer",
-      "enumKeyDuplicate": "Duplicate value"
+      "enumKeyDuplicate": "Duplicate value",
+      "tipAt": "Where this field starts, in bytes. The first byte of the value is 0.",
+      "tipLength": "How many bytes to read. Ignored for fixed-size types.",
+      "tipMath": "Order of the calculation: mask, shift, scale, then add. \"Add\" is a number added at the end; it is not the position given by \"Offset\"."
     },
     "preview": {
       "title": "Preview",
@@ -1135,7 +1161,8 @@
         "unsupportedVersion": "Unsupported file version (schemaVersion {version})",
         "wrongShape": "Not a definitions file (no uuidNames / parsers)"
       },
-      "rejected_one": "{count} item skipped"
+      "rejected_one": "{count} item skipped",
+      "nothing": "Nothing to import"
     },
     "issue": {
       "uuidEmpty": "Enter a UUID",

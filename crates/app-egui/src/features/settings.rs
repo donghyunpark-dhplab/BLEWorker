@@ -72,6 +72,7 @@ fn log_buffer(ui: &mut Ui, view: &SettingsView<'_>, change: &mut SettingsChange)
             .width(176.0)
             .selected_text(label(view.log_capacity))
             .show_ui(ui, |ui| {
+                worker_ui::widgets::menu_items(ui);
                 for n in capacity_choices(view.log_capacity) {
                     if ui
                         .selectable_label(n == view.log_capacity, label(n))
@@ -218,6 +219,7 @@ fn radar_defaults(ui: &mut Ui, current: &RadarPrefs) -> Option<RadarPrefs> {
                 .width(ui.available_width())
                 .selected_text(r.range.to_string())
                 .show_ui(ui, |ui| {
+                    worker_ui::widgets::menu_items(ui);
                     for m in RADAR_RANGES {
                         if ui.selectable_label(m == r.range, m.to_string()).clicked() {
                             r.set_range(m);
@@ -227,7 +229,14 @@ fn radar_defaults(ui: &mut Ui, current: &RadarPrefs) -> Option<RadarPrefs> {
         });
         // N12: under the input column, not at the far right.
         grid.below(ui, |ui| {
-            if icons::button(ui, ButtonKind::Ghost, None, &t("settings.radarReset"), true).clicked()
+            if icons::button(
+                ui,
+                ButtonKind::Default,
+                None,
+                &t("settings.radarReset"),
+                true,
+            )
+            .clicked()
             {
                 r.reset();
             }
@@ -236,23 +245,38 @@ fn radar_defaults(ui: &mut Ui, current: &RadarPrefs) -> Option<RadarPrefs> {
     (r != *current).then_some(r)
 }
 
+/// A row of the settings has its name and its control side by side from this width up (the name
+/// takes 224 and a gap of 16; the widest control, the log buffer with its note, needs about 420).
+const SIDE_BY_SIDE_MIN_W: f32 = 224.0 + 16.0 + 420.0;
+
 fn row(ui: &mut Ui, label: &str, hint: Option<&str>, content: impl FnOnce(&mut Ui)) {
     let p = theme::current(ui.ctx());
     egui::Frame::NONE
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(224.0);
-                    ui.label(RichText::new(label).color(p.fg));
-                    if let Some(h) = hint {
-                        ui.add(egui::Label::new(RichText::new(h).color(p.fg_faint)).wrap());
-                    }
-                });
-                ui.add_space(16.0);
+            let name = |ui: &mut Ui| {
+                ui.label(RichText::new(label).color(p.fg));
+                if let Some(h) = hint {
+                    ui.add(egui::Label::new(RichText::new(h).color(p.fg_faint)).wrap());
+                }
+            };
+            if ui.available_width() < SIDE_BY_SIDE_MIN_W {
+                // A narrow window: the name and its hint on top, the control under them, in the
+                // whole width (beside the name it would be pushed out of the card).
+                name(ui);
+                ui.add_space(6.0);
                 content(ui);
-            });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(224.0);
+                        name(ui);
+                    });
+                    ui.add_space(16.0);
+                    content(ui);
+                });
+            }
         });
     let r = ui.min_rect();
     ui.painter().hline(
@@ -286,7 +310,9 @@ pub fn show(ui: &mut Ui, view: &SettingsView<'_>) -> SettingsChange {
             egui::Frame::NONE
                 .inner_margin(egui::Margin::same(16))
                 .show(ui, |ui| {
-                    ui.set_max_width(768.0);
+                    // At most 768 wide, and never wider than the page (`set_max_width` alone
+                    // widens a narrower one).
+                    ui.set_max_width(ui.available_width().min(768.0));
                     panel(ui, &t("settings.general"), |ui| {
                         row(
                             ui,
@@ -345,7 +371,7 @@ pub fn show(ui: &mut Ui, view: &SettingsView<'_>) -> SettingsChange {
                         // N8: the about window (icon, version, description, logo, licence,
                         // third-party notices, link).
                         row(ui, &t("about.title"), None, |ui| {
-                            if ui.button(t("about.open")).clicked() {
+                            if worker_ui::widgets::button(ui, t("about.open")).clicked() {
                                 ui.data_mut(|d| d.insert_temp(about_open_id(), true));
                             }
                         });
@@ -354,6 +380,18 @@ pub fn show(ui: &mut Ui, view: &SettingsView<'_>) -> SettingsChange {
         });
     about_window(ui.ctx(), view.data_dir);
     change
+}
+
+/// Whether the about window is open (the app disables the window behind it from this).
+pub fn about_is_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(about_open_id()))
+        .unwrap_or(false)
+}
+
+/// Opens the about window (tests).
+#[cfg(test)]
+pub fn open_about(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(about_open_id(), true));
 }
 
 /// Where the about window's open flag is kept.
@@ -400,8 +438,10 @@ fn about_window(ctx: &egui::Context, data_dir: &str) {
         .data(|d| d.get_temp::<bool>(about_open_id()))
         .unwrap_or(false);
     let version = t_with("about.version", &[("version", env!("CARGO_PKG_VERSION"))]);
+    let close = t("common.close");
     let texts = AboutTexts {
         title: &t("about.title"),
+        close: &close,
         version: &version,
         description: &t("about.description"),
     };

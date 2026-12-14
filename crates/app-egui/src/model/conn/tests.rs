@@ -321,6 +321,7 @@ fn entry(dir: LogDir, op: LogOp) -> E {
         message: None,
         duration_ms: None,
         decoded: None,
+        origin: None,
     })
 }
 

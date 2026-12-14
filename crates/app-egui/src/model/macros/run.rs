@@ -89,9 +89,12 @@ impl MacroRun {
         }
         self.state = p.state;
         self.iteration = p.iteration;
+        // An iteration's verdict ("pass" / "fail", the backend's own word) is not kept: the
+        // counts say it, and shown after the run it read as a stray English word.
         self.message = match &p.message {
+            _ if p.state == MacroRunState::IterationDone => None,
             Some(m) => Some(m.clone()),
-            None if p.state == MacroRunState::Running => None,
+            None if matches!(p.state, MacroRunState::Running | MacroRunState::Done) => None,
             None => self.message.take(),
         };
         self.elapsed_ms = p.elapsed_ms;
@@ -204,6 +207,21 @@ mod tests {
         assert_eq!(r.current_step, None);
     }
 
+    /// An iteration's verdict is not kept: after a run that went well no message is left over
+    /// (it read "pass" under the progress bar).
+    #[test]
+    fn a_finished_run_keeps_no_iteration_verdict() {
+        let verdict = MacroProgress {
+            message: Some("pass".into()),
+            ..ev(IterationDone)
+        };
+        let r = play(vec![ev(Running), verdict.clone()]);
+        assert_eq!(r.message, None);
+        let r = play(vec![ev(Running), verdict, ev(Done)]);
+        assert!(r.finished);
+        assert_eq!(r.message, None);
+    }
+
     #[test]
     fn tracks_the_running_step_and_per_step_results() {
         let step = |state, i, ms| MacroProgress {
@@ -304,13 +322,15 @@ mod tests {
 
     #[test]
     fn keeps_the_last_message_when_a_later_event_has_none() {
-        // A terminal event without a message keeps the earlier one; `running` clears it.
+        // An ending event without a message keeps the earlier one (an iteration's verdict and a
+        // clean `done` do not, see `a_finished_run_keeps_no_iteration_verdict`); `running`
+        // clears it.
         let r = play(vec![
             MacroProgress {
                 message: Some("note".into()),
                 ..ev(StepOk)
             },
-            ev(IterationDone),
+            ev(Stopped),
         ]);
         assert_eq!(r.message.as_deref(), Some("note"));
         let r = play(vec![

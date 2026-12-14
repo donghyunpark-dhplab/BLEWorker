@@ -24,8 +24,7 @@ use crate::types::{DecodedField, LogEntry, LogExportFormat};
 pub const UTF8_BOM: &str = "\u{FEFF}";
 
 /// CSV header row (no BOM, no trailing newline).
-pub const CSV_HEADER: &str =
-    "seq,time,role,dir,op,address,service,char,handle,hex,ascii,ok,durationMs,message,decoded";
+pub const CSV_HEADER: &str = "seq,time,role,dir,op,address,service,char,handle,hex,ascii,ok,durationMs,message,decoded,origin";
 
 fn io_err(e: std::io::Error) -> CoreError {
     CoreError::io(format!("write failed: {e}"))
@@ -194,6 +193,9 @@ pub fn txt_line(entry: &LogEntry) -> String {
         entry.dir.as_str(),
         entry.op.as_str()
     );
+    if entry.origin == Some(crate::types::LogOrigin::Macro) {
+        s.push_str(" [macro]");
+    }
     if let Some(a) = &entry.address {
         let _ = write!(s, " {a}");
     }
@@ -290,6 +292,11 @@ pub fn csv_row(entry: &LogEntry) -> String {
         .map(decoded_summary)
         .unwrap_or_default();
     csv_text(&mut s, &decoded);
+    // "macro" for entries a macro run caused, empty for the user's.
+    s.push(',');
+    if let Some(o) = entry.origin {
+        s.push_str(o.as_str());
+    }
     s
 }
 
@@ -380,13 +387,13 @@ mod tests {
         let n = write_entries(&mut buf, LogExportFormat::Csv, [&e, &e]).unwrap();
         assert_eq!(n, 2);
         let text = String::from_utf8(buf).unwrap();
-        assert!(text.starts_with("\u{FEFF}seq,time,role,dir,op,address,service,char,handle,hex,ascii,ok,durationMs,message,decoded\r\n"));
+        assert!(text.starts_with("\u{FEFF}seq,time,role,dir,op,address,service,char,handle,hex,ascii,ok,durationMs,message,decoded,origin\r\n"));
         let body = text.strip_prefix(UTF8_BOM).unwrap();
         // Two rows + header; the embedded newline is inside quotes.
         let row = csv_row(&e);
         assert_eq!(body.matches(&row).count(), 2);
         let cols = parse_csv_row(&row);
-        assert_eq!(cols.len(), 15, "{cols:?}");
+        assert_eq!(cols.len(), 16, "{cols:?}");
         assert_eq!(cols[0], "42");
         assert_eq!(cols[1], format_local_iso_ms(e.ts_ms));
         assert_eq!(&cols[2..5], ["central", "rx", "notify"]);
@@ -400,6 +407,32 @@ mod tests {
         assert_eq!(cols[12], "12.5");
         assert_eq!(cols[13], "say \"hi\", ok\nnext");
         assert_eq!(cols[14], "bpm=72 bpm; x=<error: needs 2 byte(s)>");
+        assert_eq!(cols[15], "", "a user's entry has no origin");
+    }
+
+    /// #23: the origin is the last CSV column, "[macro]" in the TXT line and an optional
+    /// `origin` in JSONL; a file written before the field existed reads back as "no origin".
+    #[test]
+    fn origin_in_csv_txt_and_jsonl_round_trips() {
+        let mut e = sample();
+        e.origin = Some(crate::types::LogOrigin::Macro);
+        let cols = parse_csv_row(&csv_row(&e));
+        assert_eq!(cols.len(), 16);
+        assert_eq!(cols[15], "macro");
+        // The columns before it did not move.
+        assert_eq!(cols[14], "bpm=72 bpm; x=<error: needs 2 byte(s)>");
+        assert!(txt_line(&e).contains(" notify [macro] AA:BB:CC:DD:EE:FF"));
+        assert!(!txt_line(&sample()).contains("[macro]"));
+        let line = jsonl_line(&e).unwrap();
+        assert!(line.contains("\"origin\":\"macro\""), "{line}");
+        let back: LogEntry = serde_json::from_str(&line).unwrap();
+        assert_eq!(back.origin, Some(crate::types::LogOrigin::Macro));
+        // Without an origin the key is not written at all, and an old line has none.
+        let plain = jsonl_line(&sample()).unwrap();
+        assert!(!plain.contains("origin"), "{plain}");
+        let old: LogEntry = serde_json::from_str(&plain).unwrap();
+        assert_eq!(old.origin, None);
+        assert_eq!(old, sample());
     }
 
     #[test]
@@ -408,7 +441,7 @@ mod tests {
             .message("=HYPERLINK(\"x\")")
             .into_entry(1);
         let cols = parse_csv_row(&csv_row(&e));
-        assert_eq!(cols.len(), 15);
+        assert_eq!(cols.len(), 16);
         assert!(cols[5..11].iter().all(String::is_empty), "{cols:?}");
         assert_eq!(cols[12], "");
         assert_eq!(cols[13], "'=HYPERLINK(\"x\")");
@@ -420,7 +453,7 @@ mod tests {
         assert_eq!(cols[13], "'-5 dB");
         // Value present but empty → empty ascii, not omitted columns.
         e.value = Some(String::new());
-        assert_eq!(parse_csv_row(&csv_row(&e)).len(), 15);
+        assert_eq!(parse_csv_row(&csv_row(&e)).len(), 16);
     }
 
     #[test]

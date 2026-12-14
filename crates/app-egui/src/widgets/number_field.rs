@@ -46,12 +46,11 @@ pub fn number_field(
             let mut draft = ui
                 .data_mut(|d| d.get_temp::<String>(id))
                 .unwrap_or_else(|| format_value(value));
-            let resp = ui.add(
-                egui::TextEdit::singleline(&mut draft)
-                    .font(egui::TextStyle::Monospace)
-                    .align(egui::Align2::RIGHT_CENTER)
-                    .desired_width(width),
-            );
+            let field = egui::TextEdit::singleline(&mut draft)
+                .font(egui::TextStyle::Monospace)
+                .align(egui::Align2::RIGHT_CENTER)
+                .desired_width(width);
+            let resp = ui.add(worker_ui::widgets::text_edit(ui, field, false));
             if resp.lost_focus() {
                 out = parse_draft(&draft, min, max);
                 ui.data_mut(|d| d.remove::<String>(id));
@@ -86,12 +85,11 @@ pub fn number_row(
         let mut draft = ui
             .data_mut(|d| d.get_temp::<String>(id))
             .unwrap_or_else(|| format_value(value));
-        let resp = ui.add(
-            egui::TextEdit::singleline(&mut draft)
-                .font(egui::TextStyle::Monospace)
-                .align(egui::Align2::RIGHT_CENTER)
-                .desired_width(ui.available_width()),
-        );
+        let field = egui::TextEdit::singleline(&mut draft)
+            .font(egui::TextStyle::Monospace)
+            .align(egui::Align2::RIGHT_CENTER)
+            .desired_width(ui.available_width());
+        let resp = ui.add(worker_ui::widgets::text_edit(ui, field, false));
         if resp.lost_focus() {
             out = parse_draft(&draft, min, max);
             ui.data_mut(|d| d.remove::<String>(id));

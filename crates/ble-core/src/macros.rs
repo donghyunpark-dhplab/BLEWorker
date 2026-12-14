@@ -61,8 +61,8 @@ use crate::packet_log::{LogDraft, PacketLog, duration_ms};
 use crate::parser::uuid_eq;
 use crate::pattern::{self, BytePattern};
 use crate::types::{
-    ConnectOptions, GattService, LogDir, LogOp, MacroDef, MacroProgress, MacroRunState, MacroStep,
-    SubscribeMode,
+    ConnectOptions, GattService, LogDir, LogOp, LogOrigin, MacroDef, MacroProgress, MacroRunState,
+    MacroStep, SubscribeMode,
 };
 use crate::uuid;
 
@@ -443,10 +443,13 @@ impl MacroEngine {
             passed: 0,
             failed: 0,
         };
-        let task = tokio::spawn(async move {
-            let _guard = guard;
-            runner.run().await;
-        });
+        // The whole run is "from a macro": its own log lines carry the origin too.
+        let task = tokio::spawn(
+            crate::packet_log::ORIGIN.scope(LogOrigin::Macro, async move {
+                let _guard = guard;
+                runner.run().await;
+            }),
+        );
         if let Some(e) = self.inner.runs.lock().get_mut(&run_id) {
             e.task = Some(task);
         }
@@ -699,7 +702,10 @@ impl Runner {
         F: FnOnce(Arc<dyn CentralOps>, BtAddr) -> Fut,
         Fut: Future<Output = CoreResult<T>> + Send + 'static,
     {
-        let mut handle = tokio::spawn(f(self.inner.ops.clone(), self.address));
+        let mut handle = tokio::spawn(
+            crate::packet_log::ORIGIN
+                .scope(LogOrigin::Macro, f(self.inner.ops.clone(), self.address)),
+        );
         tokio::select! {
             biased;
             _ = cancelled(&mut self.cancel) => Err(StepErr::Stopped),

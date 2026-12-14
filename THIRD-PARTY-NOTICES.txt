@@ -1319,7 +1319,7 @@ wl-clipboard-rs 0.9.5
   Platform     : Linux only
   Licence text : [L93]
 
-worker-ui 0.3.1
+worker-ui 0.4.0
   Licence used : MIT
   Declared     : MIT OR Apache-2.0
   Source       : https://github.com/donghyunpark-dhplab/WorkerUI
@@ -6234,7 +6234,7 @@ DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 [L94] MIT   (file name: LICENSE-MIT)
 Applies to 1 component:
-  worker-ui 0.3.1
+  worker-ui 0.4.0
 ------------------------------------------------------------------------------
 
 MIT License

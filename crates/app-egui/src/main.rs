@@ -16,6 +16,8 @@ mod bridge;
 mod desktop;
 mod diagnostics;
 mod features;
+#[cfg(test)]
+mod fit_tests;
 mod fonts;
 mod i18n;
 mod model;

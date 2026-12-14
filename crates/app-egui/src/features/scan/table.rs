@@ -16,7 +16,7 @@ use worker_ui::widgets::text_width;
 
 use super::ScanPage;
 use super::bits::{
-    DisplayClass, RSSI_BAR_GAP, RSSI_BAR_W, address_type_key, address_type_short_key, font,
+    DisplayClass, RSSI_BAR_GAP, RSSI_BAR_W, address_type_hint_key, address_type_short_key, font,
     format_interval, manufacturer_source_text, paint_badge, paint_rssi_bar, paint_text,
 };
 use crate::bridge::Bridge;
@@ -438,7 +438,9 @@ pub fn show(page: &mut ScanPage, ui: &mut Ui, p: &Palette, bridge: &Bridge, mode
                     Some(Col::Name) if cut.name => {
                         resp.on_hover_text(d.name.clone().unwrap_or_default())
                     }
-                    Some(Col::Address) => resp.on_hover_text(t(address_type_key(d.address_type))),
+                    Some(Col::Address) => {
+                        resp.on_hover_text(t(address_type_hint_key(d.address_type)))
+                    }
                     Some(Col::Type) if !raw && !connected && d.beacons.is_empty() => {
                         resp.on_hover_text(t("scan.limits.unknownHint"))
                     }
@@ -492,7 +494,7 @@ fn header(
     rect: Rect,
     scan: &mut crate::model::scan::ScanModel,
 ) {
-    ui.painter().rect_filled(rect, 0.0, p.surface_2);
+    crate::widgets::face_painter(ui).rect_filled(rect, 0.0, p.surface_2);
     ui.painter().hline(
         rect.x_range(),
         rect.bottom() - 0.5,
@@ -505,12 +507,18 @@ fn header(
         scan.sort_dir == SortDir::Asc,
     );
     let drawn = heads.paint_sortable(ui, "scan_table_headings", rect, cols, &mut order);
-    for (i, (col, key, sort, _)) in COLUMNS.iter().enumerate() {
+    for (i, (col, _, sort, _)) in COLUMNS.iter().enumerate() {
         if *col == Col::Interval {
             // G-126: the heading may be the short word; its tooltip is the full name.
             drawn.responses[i]
                 .clone()
                 .on_hover_text(t("scan.detail.interval"));
+        }
+        if *col == Col::Address {
+            // P and R after an address: what they mean.
+            drawn.responses[i]
+                .clone()
+                .on_hover_text(t("scan.col.addressHint"));
         }
         if *col == Col::Kind {
             // The dot column has no heading text: its name is a tooltip over the column.
@@ -522,7 +530,7 @@ fn header(
                 ),
             );
             ui.interact(cell, ui.scope_id().with("scan_col_kind"), Sense::hover())
-                .on_hover_text(t(key));
+                .on_hover_text(t("scan.col.kindHint"));
         } else if let Some(s) = sort
             && drawn.responses[i]
                 .clone()
@@ -718,7 +726,7 @@ fn empty(page: &mut ScanPage, ui: &mut Ui, bridge: &Bridge, model: &mut Model) {
                         &[("count", &total.to_string())],
                     )),
                 );
-                if ui.button(t("scan.filter.reset")).clicked() {
+                if worker_ui::widgets::button(ui, t("scan.filter.reset")).clicked() {
                     model.scan.filter = Default::default();
                 }
             } else if !model.scan.running {

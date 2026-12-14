@@ -318,10 +318,11 @@ impl LiveState {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    egui::Frame::NONE
-                        .fill(p.surface_2)
-                        .inner_margin(egui::Margin::symmetric(10, 4))
-                        .show(ui, |ui| {
+                    crate::widgets::opaque_frame(
+                        ui,
+                        p.surface_2,
+                        egui::Margin::symmetric(10, 4),
+                        |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(&title).strong().color(p.fg));
@@ -351,7 +352,8 @@ impl LiveState {
                                     },
                                 );
                             });
-                        });
+                        },
+                    );
                     egui::Frame::NONE
                         .inner_margin(egui::Margin::symmetric(10, 8))
                         .show(ui, |ui| {
@@ -407,7 +409,13 @@ impl LiveState {
                                                     .color(p.err),
                                             );
                                         }
-                                        Some(Ok(v)) => ed::faint(ui, &format!("{} B", v.length)),
+                                        Some(Ok(v)) => ed::faint(
+                                            ui,
+                                            &t_with(
+                                                "gatt.bytesShort",
+                                                &[("count", &v.length.to_string())],
+                                            ),
+                                        ),
                                         None => {}
                                     }
                                 });
@@ -504,7 +512,10 @@ fn current_value(ui: &mut Ui, p: &Palette, hex: Option<&str>) {
                         .wrap(),
                 );
                 ui.label(RichText::new(hex_to_ascii(h)).monospace().color(p.fg_muted));
-                ed::faint(ui, &format!("{} B", h.len() / 2));
+                ed::faint(
+                    ui,
+                    &t_with("gatt.bytesShort", &[("count", &(h.len() / 2).to_string())]),
+                );
             }
         }
     });
@@ -526,13 +537,10 @@ fn boxed(ui: &mut Ui, p: &Palette, title: &str, content: impl FnOnce(&mut Ui)) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
-            egui::Frame::NONE
-                .fill(p.surface_2)
-                .inner_margin(egui::Margin::symmetric(10, 4))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new(title).small().strong().color(p.fg_muted));
-                });
+            crate::widgets::opaque_frame(ui, p.surface_2, egui::Margin::symmetric(10, 4), |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(title).small().strong().color(p.fg_muted));
+            });
             egui::Frame::NONE
                 .inner_margin(egui::Margin::symmetric(10, 6))
                 .show(ui, |ui| {

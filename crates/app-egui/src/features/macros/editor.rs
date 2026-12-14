@@ -19,6 +19,10 @@ use worker_ui::widgets::FormGrid;
 
 /// Width of the macro name field.
 const NAME_W: f32 = 320.0;
+/// The least width of a step's fields: a pane that leaves less (760 px window) still fits the row.
+const FIELDS_MIN_W: f32 = 100.0;
+/// A step row narrower than this puts its fields on a line of their own under the type.
+const NARROW_STEP_W: f32 = 520.0;
 /// Width of a step's UUID field.
 const UUID_W: f32 = 288.0;
 /// The least width of the second field of a step (HEX, pattern): below it, it goes under the UUID.
@@ -196,7 +200,7 @@ fn form(ui: &mut Ui, p: &Palette, m: &mut MacroDraft, issues: &[Issue]) {
             }
             // SEG-5 (U-37): a form takes a check box, not a switch; the row label names it.
             grid.row(ui, &t("macros.field.stopOnError"), None, None, |ui| {
-                ui.checkbox(&mut m.stop_on_error, "");
+                worker_ui::widgets::checkbox(ui, &mut m.stop_on_error, "");
             });
             grid.hint(
                 ui,
@@ -216,48 +220,45 @@ fn form(ui: &mut Ui, p: &Palette, m: &mut MacroDraft, issues: &[Issue]) {
 }
 
 fn steps_header(ui: &mut Ui, p: &Palette, state: &mut EditorState, m: &mut MacroDraft) {
-    egui::Frame::NONE
-        .fill(p.surface_2)
-        .inner_margin(egui::Margin::symmetric(12, 5))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(t("macros.steps")).strong().color(p.fg_muted));
-                editor::faint(ui, &m.steps.len().to_string());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if icons::button(
-                        ui,
-                        ButtonKind::Default,
-                        Some(Icon::Plus),
-                        &t("macros.addStep"),
-                        true,
-                    )
-                    .clicked()
-                    {
-                        // Pre-fill the characteristic of a new step with the previous
-                        // step's, which is what macros usually do.
-                        let prev = m
-                            .steps
-                            .iter()
-                            .rev()
-                            .find_map(|s| s.char_uuid())
-                            .unwrap_or("")
-                            .to_owned();
-                        m.steps.push(new_step(state.new_step_type, &prev));
-                    }
-                    let items = type_items();
-                    editor::select(
-                        ui,
-                        "macro_new_step_type",
-                        &mut state.new_step_type,
-                        &items,
-                        128.0,
-                        true,
-                    )
-                    .then_some(());
-                });
+    crate::widgets::opaque_frame(ui, p.surface_2, egui::Margin::symmetric(12, 5), |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t("macros.steps")).strong().color(p.fg_muted));
+            editor::faint(ui, &m.steps.len().to_string());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if icons::button(
+                    ui,
+                    ButtonKind::Default,
+                    Some(Icon::Plus),
+                    &t("macros.addStep"),
+                    true,
+                )
+                .clicked()
+                {
+                    // Pre-fill the characteristic of a new step with the previous
+                    // step's, which is what macros usually do.
+                    let prev = m
+                        .steps
+                        .iter()
+                        .rev()
+                        .find_map(|s| s.char_uuid())
+                        .unwrap_or("")
+                        .to_owned();
+                    m.steps.push(new_step(state.new_step_type, &prev));
+                }
+                let items = type_items();
+                editor::select(
+                    ui,
+                    "macro_new_step_type",
+                    &mut state.new_step_type,
+                    &items,
+                    128.0,
+                    true,
+                )
+                .then_some(());
             });
         });
+    });
     let r = ui.min_rect();
     ui.painter()
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -353,8 +354,11 @@ fn step_row(
         .inner_margin(egui::Margin::symmetric(10, 5));
     frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        // The fields of a step go beside its type when the row is wide; in a narrow pane (a
+        // 760-pixel window) they have a line of their own under the type, indented to it, so
+        // neither they nor the buttons are pushed out of the pane.
+        let narrow = ui.available_width() < NARROW_STEP_W;
+        let head = |ui: &mut Ui, step: &mut StepDraft| {
             ui.allocate_ui(vec2(36.0, 22.0), |ui| {
                 ui.set_min_size(vec2(36.0, 22.0));
                 ui.horizontal_centered(|ui| {
@@ -378,38 +382,62 @@ fn step_row(
             ) {
                 *step = change_step_type(step, t_now);
             }
-            // Fields take what the icon buttons leave.
-            let fields_w = (ui.available_width() - 4.0 * 26.0 - 12.0).max(120.0);
-            ui.vertical(|ui| {
-                ui.set_width(fields_w);
-                ui.spacing_mut().item_spacing.y = 4.0;
-                fields(ui, p, macro_id, index, step, &own, &bad, fields_w);
+        };
+        let buttons = |ui: &mut Ui, action: &mut Option<StepAction>| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            if !first && icons::icon_button(ui, Icon::ArrowUp, &t("macros.moveUp"), false).clicked()
+            {
+                *action = Some(StepAction::Move(-1));
+            } else if first {
+                ui.add_space(24.0);
+            }
+            if !last
+                && icons::icon_button(ui, Icon::ArrowDown, &t("macros.moveDown"), false).clicked()
+            {
+                *action = Some(StepAction::Move(1));
+            } else if last {
+                ui.add_space(24.0);
+            }
+            if icons::icon_button(ui, Icon::Copy, &t("macros.duplicateStep"), false).clicked() {
+                *action = Some(StepAction::Duplicate);
+            }
+            if icons::icon_button(ui, Icon::Trash2, &t("common.remove"), false).clicked() {
+                *action = Some(StepAction::Remove);
+            }
+        };
+        if narrow {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                head(ui, &mut *step);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    buttons(ui, &mut action);
+                });
             });
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                if !first
-                    && icons::icon_button(ui, Icon::ArrowUp, &t("macros.moveUp"), false).clicked()
-                {
-                    action = Some(StepAction::Move(-1));
-                } else if first {
-                    ui.add_space(24.0);
-                }
-                if !last
-                    && icons::icon_button(ui, Icon::ArrowDown, &t("macros.moveDown"), false)
-                        .clicked()
-                {
-                    action = Some(StepAction::Move(1));
-                } else if last {
-                    ui.add_space(24.0);
-                }
-                if icons::icon_button(ui, Icon::Copy, &t("macros.duplicateStep"), false).clicked() {
-                    action = Some(StepAction::Duplicate);
-                }
-                if icons::icon_button(ui, Icon::Trash2, &t("common.remove"), false).clicked() {
-                    action = Some(StepAction::Remove);
-                }
+            ui.horizontal_top(|ui| {
+                ui.add_space(36.0 + 8.0);
+                let fields_w = ui.available_width();
+                ui.vertical(|ui| {
+                    ui.set_width(fields_w);
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    fields(ui, p, macro_id, index, step, &own, &bad, fields_w);
+                });
             });
-        });
+        } else {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                head(ui, &mut *step);
+                // Fields take what the icon buttons leave.
+                let fields_w = (ui.available_width() - 4.0 * 26.0 - 12.0).max(FIELDS_MIN_W);
+                ui.vertical(|ui| {
+                    ui.set_width(fields_w);
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    fields(ui, p, macro_id, index, step, &own, &bad, fields_w);
+                });
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    buttons(ui, &mut action);
+                });
+            });
+        }
     });
     let r = ui.min_rect();
     ui.painter().hline(
@@ -463,19 +491,33 @@ fn fields(
                     );
                 },
                 |ui, w| {
-                    ui.horizontal_top(|ui| {
-                        let gap = ui.spacing().item_spacing.x;
+                    let gap = ui.spacing().item_spacing.x;
+                    // The value field and the check box share a line only when both fit it
+                    // (the field at least 80 wide); otherwise the check box goes under the field
+                    // and the field takes the whole width, so nothing runs past the pane.
+                    let beside = w >= 80.0 + gap + cb_w;
+                    let field_w = if beside { w - cb_w - gap } else { w };
+                    let add = |ui: &mut Ui| {
                         editor::hex_field(
                             ui,
                             value,
                             true,
                             FieldStyle::default()
-                                .width((w - cb_w - gap).max(80.0))
+                                .width(field_w)
                                 .hint("HEX")
                                 .invalid(bad("value")),
                         );
-                        ui.checkbox(with_response, RichText::new(t("macros.field.withResponse")));
-                    });
+                        worker_ui::widgets::checkbox(
+                            ui,
+                            with_response,
+                            RichText::new(t("macros.field.withResponse")),
+                        );
+                    };
+                    if beside {
+                        ui.horizontal_top(add);
+                    } else {
+                        ui.vertical(add);
+                    }
                 },
             );
             editor::issue_text(ui, own.iter().copied(), describe);
@@ -561,25 +603,29 @@ fn fields(
                     );
                 },
                 |ui, w| {
-                    ui.horizontal_top(|ui| {
-                        // Room for "Timeout [80 px] ms" after the pattern.
-                        let gap = ui.spacing().item_spacing.x;
-                        let tail = text_width(ui, &t("macros.field.timeout"))
-                            + text_width(ui, "ms")
-                            + 80.0
-                            + 3.0 * gap;
+                    // "Timeout [80 px] ms" after the pattern when the pattern keeps at least 80
+                    // beside it; otherwise on a line under the pattern, which then takes the
+                    // whole width.
+                    let gap = ui.spacing().item_spacing.x;
+                    let tail = text_width(ui, &t("macros.field.timeout"))
+                        + text_width(ui, "ms")
+                        + 80.0
+                        + 3.0 * gap;
+                    let beside = w >= 80.0 + gap + tail;
+                    let pattern_w = if beside { w - tail - gap } else { w };
+                    let mut pattern_field = |ui: &mut Ui| {
                         let mut text = pattern.clone().unwrap_or_default();
                         let hint = t("macros.field.matchPlaceholder");
                         if editor::pattern_field(
                             ui,
                             &mut text,
                             "macros.issue",
-                            FieldStyle::default()
-                                .width((w - tail - gap).max(80.0))
-                                .hint(&hint),
+                            FieldStyle::default().width(pattern_w).hint(&hint),
                         ) {
                             *pattern = (!text.is_empty()).then_some(text);
                         }
+                    };
+                    let mut timeout = |ui: &mut Ui| {
                         ui.label(RichText::new(t("macros.field.timeout")).color(p.fg_muted));
                         editor::int_field(
                             ui,
@@ -588,7 +634,18 @@ fn fields(
                             FieldStyle::default().width(80.0).invalid(bad("timeoutMs")),
                         );
                         ui.label(RichText::new("ms").color(p.fg_muted));
-                    });
+                    };
+                    if beside {
+                        ui.horizontal_top(|ui| {
+                            pattern_field(ui);
+                            timeout(ui);
+                        });
+                    } else {
+                        ui.vertical(|ui| {
+                            pattern_field(ui);
+                            ui.horizontal(&mut timeout);
+                        });
+                    }
                 },
             );
             editor::issue_text(ui, not_pattern(), describe);

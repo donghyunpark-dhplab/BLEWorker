@@ -7,7 +7,7 @@ use crate::i18n::{t, t_with};
 use crate::model::macros::edit::MacroImportRejected;
 use crate::theme::Palette;
 use crate::widgets::editor;
-use crate::widgets::icons::{self, ButtonKind};
+use worker_ui::dialog::Answer;
 
 /// Contents of the import dialog.
 pub struct ImportModal {
@@ -31,13 +31,24 @@ pub fn show(
     collisions: usize,
     busy: bool,
 ) -> Option<ImportChoice> {
-    let (choice, closed) = editor::modal(
+    let count = m.accepted.len().to_string();
+    let title = t("macros.import.title");
+    let apply = t_with("macros.import.apply", &[("count", &count)]);
+    let blocked = if busy {
+        Some(t("common.loading"))
+    } else if m.accepted.is_empty() {
+        Some(t("macros.import.nothing"))
+    } else {
+        None
+    };
+    let (_, answer) = editor::card(
         ctx,
         "macros_import",
         560.0,
-        &t("macros.import.title"),
+        &title,
+        &apply,
+        blocked.as_deref(),
         |ui| {
-            let mut choice = None;
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(
                 RichText::new(&m.file_name)
@@ -45,7 +56,6 @@ pub fn show(
                     .color(p.fg_muted),
             )
             .on_hover_text(&m.file_name);
-            let count = m.accepted.len().to_string();
             ui.label(RichText::new(t_with(
                 "macros.import.summary",
                 &[("count", &count)],
@@ -86,7 +96,8 @@ pub fn show(
                     ))
                     .color(p.warn),
                 );
-                ui.checkbox(
+                worker_ui::widgets::checkbox(
+                    ui,
                     &mut m.overwrite,
                     RichText::new(t("macros.import.overwrite")),
                 );
@@ -143,26 +154,37 @@ pub fn show(
                             });
                     });
             }
-            editor::modal_footer(ui, |ui| {
-                let label = t_with("macros.import.apply", &[("count", &count)]);
-                if icons::button(
-                    ui,
-                    ButtonKind::Primary,
-                    None,
-                    &label,
-                    !m.accepted.is_empty() && !busy,
-                )
-                .clicked()
-                {
-                    choice = Some(ImportChoice::Apply(m.overwrite));
-                }
-                if icons::button(ui, ButtonKind::Default, None, &t("common.cancel"), true).clicked()
-                {
-                    choice = Some(ImportChoice::Close);
-                }
-            });
-            choice
         },
     );
-    choice.or(closed.then_some(ImportChoice::Close))
+    match answer {
+        Some(Answer::Primary) => Some(ImportChoice::Apply(m.overwrite)),
+        Some(Answer::Cancel) => Some(ImportChoice::Close),
+        None => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widgets::test_util::test_ctx;
+    use worker_ui::test_support::run_frame;
+
+    /// The import dialog is a card over a scrim like the others (SRF-2).
+    #[test]
+    fn the_import_dialog_is_a_card() {
+        let ctx = test_ctx();
+        let p = crate::theme::current(&ctx);
+        let mut m = ImportModal {
+            file_name: "macros.json".into(),
+            accepted: Vec::new(),
+            rejected: Vec::new(),
+            overwrite: false,
+        };
+        for _ in 0..3 {
+            run_frame(&ctx, |ui| {
+                assert!(show(ui.ctx(), &p, &mut m, 0, false).is_none());
+            });
+        }
+        assert!(worker_ui::card::is_open(&ctx));
+    }
 }

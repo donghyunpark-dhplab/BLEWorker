@@ -19,7 +19,11 @@ use worker_ui::theme::{Accent, ThemeColor};
 use crate::model::color::{Rgba, parse_color};
 use crate::model::ui::{ResolvedTheme, ThemePreference};
 
-/// Accent fill (chosen tab, chosen segment, toggle on, primary button, `selection.bg_fill`), light.
+/// The primary button's solid fill (COL-1, RULES 6): blue 700, dark a lighter blue.
+pub const ACCENT_SOLID_LIGHT: Color32 = Color32::from_rgb(0x1D, 0x4E, 0xD8);
+/// Primary button fill, dark.
+pub const ACCENT_SOLID_DARK: Color32 = Color32::from_rgb(0x2F, 0x6B, 0xEB);
+/// Accent fill (chosen tab, chosen segment, toggle on, `selection.bg_fill`), light.
 pub const ACCENT_FILL_LIGHT: Color32 = Color32::from_rgb(0xDB, 0xEA, 0xFE);
 /// Accent text and border on [`ACCENT_FILL_LIGHT`], and the focused input border, light.
 pub const ACCENT_TEXT_LIGHT: Color32 = Color32::from_rgb(0x1D, 0x4E, 0xD8);
@@ -38,6 +42,7 @@ pub const ACCENT_SOFT_DARK: Color32 = Color32::from_rgb(0x17, 0x25, 0x54);
 
 /// BLEWorker's accent, for `worker_ui::theme::apply`.
 pub const BLE_ACCENT: Accent = Accent {
+    solid: ThemeColor::new(ACCENT_SOLID_LIGHT, ACCENT_SOLID_DARK),
     fill: ThemeColor::new(ACCENT_FILL_LIGHT, ACCENT_FILL_DARK),
     text: ThemeColor::new(ACCENT_TEXT_LIGHT, ACCENT_TEXT_DARK),
     hover: ThemeColor::new(ACCENT_HOVER_LIGHT, ACCENT_HOVER_DARK),
@@ -108,9 +113,6 @@ fn own(tokens: &[(&str, &str); 5], name: &str) -> Color32 {
         .unwrap_or(Color32::from_rgb(255, 0, 255))
 }
 
-/// How far the secondary text colour is mixed from the panel towards the text colour.
-const SECONDARY_TEXT_MIX: f32 = 0.8;
-
 /// The palette of egui's own `visuals` of one theme with BLEWorker's accent.
 fn build(theme: ResolvedTheme) -> Palette {
     let (v, own_tokens) = match theme {
@@ -120,22 +122,19 @@ fn build(theme: ResolvedTheme) -> Palette {
     let crate_p = worker_ui::theme::palette(&v, BLE_ACCENT);
     Palette {
         // Opaque fills only: egui's `faint_bg_color` is an additive, see-through colour, and
-        // a see-through fill shows the clear colour behind it.
-        bg: v.panel_fill,
-        surface: v.window_fill,
-        surface_2: v.panel_fill.lerp_to_gamma(v.text_color(), 0.04),
+        // a see-through fill shows the clear colour behind it. Panels and windows take the
+        // surface colour (RULES 6, SRF-1).
+        bg: crate_p.surface,
+        surface: crate_p.surface,
+        surface_2: crate_p.band,
         surface_3: v.widgets.inactive.weak_bg_fill,
-        line: v.widgets.noninteractive.bg_stroke.color,
+        line: crate_p.line,
         line_strong: crate_p.input_border,
-        // The text of egui's widgets: egui's dark label grey is too faint on the button fill.
-        fg: v.widgets.inactive.fg_stroke.color,
-        // egui's weak text is see-through too: mix it opaque, readable on every fill (A11Y-1).
-        fg_muted: v
-            .panel_fill
-            .lerp_to_gamma(v.widgets.inactive.fg_stroke.color, SECONDARY_TEXT_MIX),
-        fg_faint: v
-            .panel_fill
-            .lerp_to_gamma(v.widgets.inactive.fg_stroke.color, SECONDARY_TEXT_MIX),
+        // Data (tables, trees, logs, values) is drawn in the strong text colour (RULES 6); the
+        // secondary levels are the normal and the weak text colours (A11Y-1).
+        fg: crate_p.text_strong,
+        fg_muted: crate_p.text_normal,
+        fg_faint: crate_p.text_weak,
         accent: crate_p.accent_text,
         accent_fg: crate_p.accent_fill,
         accent_soft: crate_p.accent_soft,

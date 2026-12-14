@@ -20,7 +20,9 @@ use crate::model::conn::view::{
     DescriptorMeaning, can_read, can_subscribe, can_write, describe_descriptor, has, hex_to_ascii,
     printable_text, prop_key, sorted_properties,
 };
-use crate::model::fmt::{format_handle, format_hex, format_time, hex_byte_length, hex_dump};
+use crate::model::fmt::{
+    format_age, format_handle, format_hex, format_time, hex_byte_length, hex_dump, now_ms,
+};
 use crate::model::ui::Tab;
 use crate::names::{GattNameKind, short_uuid};
 use crate::theme::Palette;
@@ -375,6 +377,11 @@ fn value_view(
             badge(ui, op.as_str(), color);
         }
         ui.label(RichText::new(format_time(ts)).monospace().color(p.fg_muted));
+        // How long ago, in words (N5): the clock time alone does not say if the value is fresh.
+        let ago = t_with("scan.detail.ago", &[("age", &format_age(ts, now_ms()))]);
+        ui.label(RichText::new(ago).small().color(p.fg_faint));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
         // TBR-1: the size and the count are one group. A wrapping row cannot know a nested
         // group's width, so measure it and start a new line when it does not fit: the count is
         // never alone on a line, and the group never runs past the pane.
@@ -488,7 +495,12 @@ fn history(ui: &mut Ui, p: &Palette, page: &mut GattPage, rt: Option<&CharRuntim
         t_with("gatt.history", &[("count", &rt.history.len().to_string())])
     );
     if ui
-        .add(egui::Button::new(RichText::new(label).color(p.fg_muted)).frame(false))
+        .add(
+            egui::Button::new(worker_ui::widgets::button_text(ui, label).color(p.fg_muted))
+                .frame(false),
+        )
+        .on_hover_text(t("gatt.historyHint"))
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
     {
         page.history_open = !page.history_open;
@@ -554,11 +566,30 @@ fn write_editor(
     let parsed = parse_value_input(&draft.text, draft.format, ParseValueOptions::default());
     let latest = rt.and_then(|r| r.value.clone());
 
-    ui.horizontal(|ui| {
-        let items: Vec<_> = ValueFormat::ALL
+    // The format choice, the "with response" check box and the "load latest" button: on one
+    // line when they fit the pane, otherwise the format choice has a line of its own (it
+    // is a drop-down in a pane too narrow even for that).
+    let items: Vec<_> = ValueFormat::ALL
+        .iter()
+        .map(|&f| (f, t(&format!("gatt.format.{}", f.id())).into_owned(), true))
+        .collect();
+    // (With both kinds of write the check box says "with response"; with one kind, a faint
+    // text names the kind.)
+    let mode_key = if with_response || (has_wr && has_wnr) {
+        "gatt.withResponse"
+    } else {
+        "gatt.withoutResponse"
+    };
+    let one_line = {
+        let widest = items
             .iter()
-            .map(|&f| (f, t(&format!("gatt.format.{}", f.id())).into_owned(), true))
-            .collect();
+            .map(|(_, l, _)| worker_ui::widgets::text_width(ui, l, egui::TextStyle::Body))
+            .fold(0.0, f32::max);
+        let seg = items.len() as f32 * (widest + 32.0);
+        let mode = worker_ui::widgets::text_width(ui, &t(mode_key), egui::TextStyle::Body) + 40.0;
+        seg + 6.0 + mode + 36.0 <= ui.available_width()
+    };
+    let format_row = |ui: &mut Ui, draft: &mut Draft| {
         if let Some(f) = bits::segmented(
             ui,
             ("gatt_write_format", address, chr.handle),
@@ -570,19 +601,16 @@ fn write_editor(
             }
             draft.format = f;
         }
-        ui.add_space(6.0);
+    };
+    let mode_row = |ui: &mut Ui, draft: &mut Draft| {
         if has_wr && has_wnr {
-            ui.checkbox(
+            worker_ui::widgets::checkbox(
+                ui,
                 &mut draft.with_response,
                 RichText::new(t("gatt.withResponse")),
             );
         } else {
-            let key = if with_response {
-                "gatt.withResponse"
-            } else {
-                "gatt.withoutResponse"
-            };
-            faint(ui, p, t(key));
+            faint(ui, p, t(mode_key));
         }
         if let Some(v) = &latest {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -591,7 +619,17 @@ fn write_editor(
                 }
             });
         }
-    });
+    };
+    if one_line {
+        ui.horizontal(|ui| {
+            format_row(ui, &mut *draft);
+            ui.add_space(6.0);
+            mode_row(ui, &mut *draft);
+        });
+    } else {
+        format_row(ui, &mut *draft);
+        ui.horizontal(|ui| mode_row(ui, &mut *draft));
+    }
     // The parse result after a format switch / "load latest".
     let parsed = parse_value_input(&draft.text, draft.format, ParseValueOptions::default());
 
@@ -603,31 +641,30 @@ fn write_editor(
         } else {
             t("gatt.write")
         };
-        let btn_w = 80.0;
-        let mut edit = egui::TextEdit::singleline(&mut draft.text)
-            .font(egui::TextStyle::Monospace)
-            .hint_text(t(&format!("gatt.writePlaceholder.{}", draft.format.id())))
-            .desired_width((ui.available_width() - btn_w).max(120.0));
-        if invalid {
-            edit = edit.text_color(p.err);
-        }
-        let resp = ui.add(edit);
-        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            submit = true;
-            resp.request_focus();
-        }
-        let icon = if busy { Icon::LoaderCircle } else { Icon::Send };
-        let send = icons::button(
-            ui,
-            ButtonKind::Primary,
-            Some(icon),
-            &label,
-            parsed.is_ok() && !busy,
-        );
-        let reason = parsed.is_err().then(|| t("gatt.blocked_fixValue"));
-        if crate::widgets::why_disabled(send, reason.as_deref()).clicked() {
-            submit = true;
-        }
+        // The button is placed first, at the right; the field takes what is left.
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let icon = if busy { Icon::LoaderCircle } else { Icon::Send };
+            let send = icons::button(
+                ui,
+                ButtonKind::Primary,
+                Some(icon),
+                &label,
+                parsed.is_ok() && !busy,
+            );
+            let reason = parsed.is_err().then(|| t("gatt.blocked_fixValue"));
+            if crate::widgets::why_disabled(send, reason.as_deref()).clicked() {
+                submit = true;
+            }
+            let edit = egui::TextEdit::singleline(&mut draft.text)
+                .font(egui::TextStyle::Monospace)
+                .hint_text(t(&format!("gatt.writePlaceholder.{}", draft.format.id())))
+                .desired_width(ui.available_width());
+            let resp = ui.add(worker_ui::widgets::text_edit(ui, edit, invalid));
+            if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                submit = true;
+                resp.request_focus();
+            }
+        });
     });
     if submit
         && !busy
@@ -667,12 +704,17 @@ fn write_editor(
                 );
             }
         }
-        if let (false, Ok(v), Some(mtu)) = (with_response, &parsed, info.mtu)
+        if let (Ok(v), Some(mtu)) = (&parsed, info.mtu)
             && v.length > usize::from(mtu).saturating_sub(3)
         {
             let max = usize::from(mtu).saturating_sub(3).to_string();
+            let key = if with_response {
+                "gatt.exceedsMtuWithResponse"
+            } else {
+                "gatt.exceedsMtu"
+            };
             ui.label(
-                RichText::new(t_with("gatt.exceedsMtu", &[("max", &max)]))
+                RichText::new(t_with(key, &[("max", &max)]))
                     .small()
                     .color(p.warn),
             );
@@ -680,7 +722,7 @@ fn write_editor(
     });
 
     if let Some(w) = rt.and_then(|r| r.last_write.as_ref()) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.label(RichText::new(t("gatt.lastWrite")).small().color(p.fg_muted));
             ui.label(
@@ -727,24 +769,8 @@ fn descriptor_row(
     let editing = page.desc_edit.contains_key(&key);
     ui.add_space(2.0);
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let name = uuid_name(&d.uuid, GattNameKind::Descriptor)
-                .unwrap_or_else(|| super::unnamed(&d.uuid, GattNameKind::Descriptor));
-            if !name.is_empty() {
-                ui.label(RichText::new(name).color(p.fg));
-            }
-            ui.label(
-                RichText::new(format!(
-                    "{} · {}",
-                    short_uuid(&d.uuid),
-                    format_handle(d.handle)
-                ))
-                .monospace()
-                .color(p.fg_faint),
-            )
-            .on_hover_text(&d.uuid);
-        });
+        // The buttons are placed first, at the right; the name takes what is left and is cut
+        // with "…" (the whole name in its tooltip), so the buttons keep their place.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // Small icon button, pressed while editing.
             if icons::icon_button(ui, Icon::PenLine, &t("gatt.writeDescriptor"), editing).clicked()
@@ -774,6 +800,30 @@ fn descriptor_row(
                     },
                 ));
             }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let name = uuid_name(&d.uuid, GattNameKind::Descriptor)
+                        .unwrap_or_else(|| super::unnamed(&d.uuid, GattNameKind::Descriptor));
+                    if !name.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(&name).color(p.fg)).truncate())
+                            .on_hover_text(&name);
+                    }
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{} · {}",
+                                short_uuid(&d.uuid),
+                                format_handle(d.handle)
+                            ))
+                            .monospace()
+                            .color(p.fg_faint),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(&d.uuid);
+                });
+            });
         });
     });
     if let Some(v) = value {
@@ -824,14 +874,11 @@ fn descriptor_row(
         let mut submit = false;
         let invalid = !text.is_empty() && parsed.is_err();
         ui.horizontal(|ui| {
-            let mut edit = egui::TextEdit::singleline(text)
+            let edit = egui::TextEdit::singleline(text)
                 .font(egui::TextStyle::Monospace)
                 .hint_text(t("gatt.writePlaceholder.hex"))
                 .desired_width((ui.available_width() - 80.0).max(100.0));
-            if invalid {
-                edit = edit.text_color(p.err);
-            }
-            let resp = ui.add(edit);
+            let resp = ui.add(worker_ui::widgets::text_edit(ui, edit, invalid));
             if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 submit = true;
             }

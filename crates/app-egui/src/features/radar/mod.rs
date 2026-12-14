@@ -19,6 +19,9 @@ use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, CursorIcon, Layout, Pos2, Rect, RichText, Sense,
     Stroke, TextStyle, Ui, pos2, vec2,
 };
+/// The radar's least width and height (the circle is about 40 px smaller): see `show`.
+const RADAR_MIN_SIZE: f32 = 300.0;
+
 use worker_ui::icons::ICON_SMALL;
 use worker_ui::panel::{PanelTexts, SidePanel};
 use worker_ui::toolbar::{Block, toolbar};
@@ -111,7 +114,14 @@ impl RadarPage {
                 Some(address) => self.finder.show(ui, &p, bridge, model, scan, address),
                 None => {
                     self.finder.stop();
-                    self.radar(ui, &p, model, scan, bridge);
+                    // The radar is never smaller than RADAR_MIN_SIZE: where the page leaves
+                    // less (a 760 x 720 window with the log open and the filters on two lines)
+                    // the page scrolls instead of the circle shrinking to a dot.
+                    let room = ui.available_size();
+                    let size = vec2(room.x, room.y.max(RADAR_MIN_SIZE));
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.radar(ui, &p, model, scan, bridge, size));
                 }
             });
     }
@@ -127,10 +137,11 @@ impl RadarPage {
         scan: &mut ScanPage,
         finding: bool,
     ) {
-        egui::Frame::NONE
-            .fill(p.surface_2)
-            .inner_margin(egui::Margin::symmetric(10, BAR_MARGIN))
-            .show(ui, |ui| {
+        crate::widgets::opaque_frame(
+            ui,
+            p.surface_2,
+            egui::Margin::symmetric(10, BAR_MARGIN),
+            |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(10.0, 6.0);
                 if finding {
@@ -138,7 +149,8 @@ impl RadarPage {
                 } else {
                     self.radar_toolbar(ui, p, bridge, model, scan);
                 }
-            });
+            },
+        );
         let r = ui.min_rect();
         ui.painter()
             .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -201,6 +213,7 @@ impl RadarPage {
                             .width(64.0)
                             .selected_text(format!("{} m", prefs.range))
                             .show_ui(ui, |ui| {
+                                worker_ui::widgets::menu_items(ui);
                                 for r in RADAR_RANGES {
                                     if ui
                                         .selectable_label(r == prefs.range, format!("{r} m"))
@@ -273,8 +286,9 @@ impl RadarPage {
         model: &mut Model,
         scan: &mut ScanPage,
         bridge: &Bridge,
+        size: egui::Vec2,
     ) {
-        let rect = ui.max_rect();
+        let rect = Rect::from_min_size(ui.max_rect().min, size);
         let resp = ui.allocate_rect(rect, Sense::click());
         let now = now_ms();
 

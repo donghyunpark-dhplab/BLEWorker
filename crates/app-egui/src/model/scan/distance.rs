@@ -16,7 +16,9 @@ pub const PATH_LOSS_MAX: f64 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefPowerSource {
-    Beacon,
+    IBeacon,
+    AltBeacon,
+    Eddystone,
     TxPower,
     Default,
 }
@@ -24,7 +26,9 @@ pub enum RefPowerSource {
 impl RefPowerSource {
     pub fn label_key(self) -> &'static str {
         match self {
-            RefPowerSource::Beacon => "scan.detail.refBeacon",
+            RefPowerSource::IBeacon => "scan.detail.refIBeacon",
+            RefPowerSource::AltBeacon => "scan.detail.refAltBeacon",
+            RefPowerSource::Eddystone => "scan.detail.refEddystone",
             RefPowerSource::TxPower => "scan.detail.refTxPower",
             RefPowerSource::Default => "scan.detail.refDefault",
         }
@@ -38,12 +42,15 @@ pub struct RefPower {
 }
 
 /// Picks P_ref by the priority above.
-pub fn reference_power(beacon_ref: Option<f64>, tx_power: Option<f64>, fallback: f64) -> RefPower {
-    if let Some(b) = beacon_ref.filter(|v| v.is_finite()) {
-        return RefPower {
-            dbm: b,
-            source: RefPowerSource::Beacon,
-        };
+///
+/// `beacon_ref`: the beacon's own 1 m value and which beacon it came from.
+pub fn reference_power(
+    beacon_ref: Option<(f64, RefPowerSource)>,
+    tx_power: Option<f64>,
+    fallback: f64,
+) -> RefPower {
+    if let Some((dbm, source)) = beacon_ref.filter(|(v, _)| v.is_finite()) {
+        return RefPower { dbm, source };
     }
     if let Some(tx) = tx_power.filter(|v| v.is_finite()) {
         return RefPower {
@@ -112,14 +119,42 @@ mod tests {
         assert_eq!(clamp_path_loss(f64::NAN), 2.5);
     }
 
+    /// The source of P_ref is named (iBeacon, AltBeacon, Eddystone, Tx Power AD, default) in the
+    /// reference RSSI's tooltip: every source has a dictionary entry of its own.
+    #[test]
+    fn every_reference_source_has_a_name() {
+        let all = [
+            RefPowerSource::IBeacon,
+            RefPowerSource::AltBeacon,
+            RefPowerSource::Eddystone,
+            RefPowerSource::TxPower,
+            RefPowerSource::Default,
+        ];
+        let names: Vec<String> = all
+            .iter()
+            .map(|s| crate::i18n::t(s.label_key()).into_owned())
+            .collect();
+        for (s, n) in all.iter().zip(&names) {
+            assert_ne!(n, s.label_key(), "no dictionary entry for {s:?}");
+        }
+        let mut sorted = names.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), names.len(), "{names:?}");
+    }
+
     #[test]
     fn reference_power_priority() {
         let r = |b, tx, f| reference_power(b, tx, f);
         assert_eq!(
-            r(Some(-62.0), Some(4.0), DEFAULT_REF_POWER),
+            r(
+                Some((-62.0, RefPowerSource::AltBeacon)),
+                Some(4.0),
+                DEFAULT_REF_POWER
+            ),
             RefPower {
                 dbm: -62.0,
-                source: RefPowerSource::Beacon
+                source: RefPowerSource::AltBeacon
             }
         );
         assert_eq!(

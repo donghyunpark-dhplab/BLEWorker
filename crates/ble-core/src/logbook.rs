@@ -36,7 +36,8 @@ use crate::export::{self, ExportWriter};
 use crate::packet_log::{LogDraft, PacketLog};
 use crate::parser;
 use crate::types::{
-    DecodedField, Definitions, LogDir, LogEntry, LogExportFormat, LogFilter, LogOp, LogRole,
+    DecodedField, Definitions, LogDir, LogEntry, LogExportFormat, LogFilter, LogOp, LogOrigin,
+    LogRole,
 };
 use crate::uuid;
 
@@ -571,6 +572,7 @@ impl StrMatch {
 /// are inclusive.
 #[derive(Debug)]
 pub struct CompiledFilter {
+    origins: Option<Vec<LogOrigin>>,
     roles: Option<Vec<LogRole>>,
     dirs: Option<Vec<LogDir>>,
     ops: Option<Vec<LogOp>>,
@@ -614,6 +616,7 @@ impl CompiledFilter {
                 .then(|| digits.to_ascii_uppercase())
         });
         Self {
+            origins: set(&f.origins),
             roles: set(&f.roles),
             dirs: set(&f.dirs),
             ops: set(&f.ops),
@@ -634,7 +637,10 @@ impl CompiledFilter {
 
     /// Everything except the text search.
     fn matches_meta(&self, e: &LogEntry) -> bool {
-        self.roles.as_ref().is_none_or(|r| r.contains(&e.role))
+        self.origins
+            .as_ref()
+            .is_none_or(|o| o.contains(&e.origin.unwrap_or(LogOrigin::User)))
+            && self.roles.as_ref().is_none_or(|r| r.contains(&e.role))
             && self.dirs.as_ref().is_none_or(|d| d.contains(&e.dir))
             && self.ops.as_ref().is_none_or(|o| o.contains(&e.op))
             && self.from.is_none_or(|t| e.ts_ms >= t)

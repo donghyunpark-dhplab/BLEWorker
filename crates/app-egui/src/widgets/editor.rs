@@ -13,7 +13,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 use eframe::egui::{
-    self, Align, Color32, FontId, Id, Layout, Response, RichText, Sense, Stroke, Ui, vec2,
+    self, Align, Color32, FontId, Layout, Response, RichText, Sense, Stroke, Ui, vec2,
 };
 
 use crate::i18n::t;
@@ -25,7 +25,6 @@ use crate::model::editor::issues::Issue;
 use crate::model::editor::uuid_input::parse_uuid_input;
 use crate::names::GattNameKind;
 use crate::theme::{self, Palette};
-use crate::widgets::icons;
 use worker_ui::widgets::{Choice, segmented};
 
 /// What egui accepts as an id source.
@@ -47,7 +46,8 @@ pub fn labeled<R>(
         ui.label(RichText::new(label).small().strong().color(p.fg_muted));
         let r = content(ui);
         if let Some(hint) = hint {
-            ui.label(RichText::new(hint).small().color(p.fg_faint));
+            // A hint wraps at the field's width rather than running out of the pane.
+            ui.add(egui::Label::new(RichText::new(hint).small().color(p.fg_faint)).wrap());
         }
         r
     })
@@ -151,18 +151,17 @@ pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> Resp
     let p = theme::current(ui.ctx());
     let resp = ui
         .scope(|ui| {
-            if style.invalid {
-                mark_border(ui, p.err);
-            } else if style.warn {
+            // The crate's field draws the error border itself; only a warning is marked here.
+            if !style.invalid && style.warn {
                 mark_border(ui, p.warn);
             }
             let mut edit = egui::TextEdit::singleline(text)
                 .hint_text(style.hint)
-                .desired_width(style.width.unwrap_or_else(|| ui.available_width()))
-                .margin(egui::Margin::symmetric(6, 3));
+                .desired_width(style.width.unwrap_or_else(|| ui.available_width()));
             if style.mono {
                 edit = edit.font(egui::TextStyle::Monospace);
             }
+            let edit = worker_ui::widgets::text_edit(ui, edit, style.invalid);
             ui.add_enabled(style.enabled, edit)
         })
         .inner;
@@ -174,12 +173,10 @@ pub fn text_field(ui: &mut Ui, text: &mut String, style: FieldStyle<'_>) -> Resp
 
 /// Multi-line text input (`TextArea`).
 pub fn text_area(ui: &mut Ui, text: &mut String, rows: usize) -> Response {
-    ui.add(
-        egui::TextEdit::multiline(text)
-            .desired_rows(rows)
-            .desired_width(f32::INFINITY)
-            .margin(egui::Margin::symmetric(6, 3)),
-    )
+    let edit = egui::TextEdit::multiline(text)
+        .desired_rows(rows)
+        .desired_width(f32::INFINITY);
+    ui.add(worker_ui::widgets::text_edit(ui, edit, false))
 }
 
 /// Coloured border for the input drawn next in `ui` (call inside a `ui.scope`).
@@ -253,9 +250,12 @@ pub fn hex_field(
         }
         if show_length && let Some(n) = &norm {
             ui.label(
-                RichText::new(format!("{} B", n.len() / 2))
-                    .small()
-                    .color(p.fg_faint),
+                RichText::new(crate::i18n::t_with(
+                    "gatt.bytesShort",
+                    &[("count", &(n.len() / 2).to_string())],
+                ))
+                .small()
+                .color(p.fg_faint),
             );
         }
     });
@@ -433,17 +433,6 @@ pub fn int_field(ui: &mut Ui, id_salt: impl Salt, value: &mut f64, style: FieldS
 
 // ───────────────────────────── chips, toggles, selects ─────────────────────────────
 
-/// One of several boxes that can be on together (characteristic properties, parser ops): a
-/// check box, not a chip (decision 4-1). Returns its response; `clicked()` means it flipped.
-pub fn toggle_chip(ui: &mut Ui, active: bool, text: &str, tooltip: Option<&str>) -> Response {
-    let mut on = active;
-    let resp = ui.checkbox(&mut on, text);
-    match tooltip {
-        Some(tip) => resp.on_hover_text(tip),
-        None => resp,
-    }
-}
-
 /// Drop-down list. Returns `true` when another item was picked.
 pub fn select<T: Copy + PartialEq>(
     ui: &mut Ui,
@@ -464,6 +453,7 @@ pub fn select<T: Copy + PartialEq>(
             .width(width)
             .selected_text(current)
             .show_ui(ui, |ui| {
+                worker_ui::widgets::menu_items(ui);
                 for (v, label) in items {
                     if ui.selectable_label(v == value, label).clicked() && v != value {
                         *value = *v;
@@ -477,51 +467,28 @@ pub fn select<T: Copy + PartialEq>(
 
 // ───────────────────────────── dialogs ─────────────────────────────
 
-/// Modal dialog with a title. `content` draws the body and ends with [`modal_footer`]. Returns
-/// the content's value and whether the user dismissed the dialog (Esc or a click on the
-/// backdrop).
-pub fn modal<R>(
+/// A dialog on a card over a scrim (`worker_ui::dialog::Dialog`, SRF-2): the title at the top
+/// left, `content` as the body, `[Cancel]` and `[primary]` in the bottom row. `blocked` is why
+/// the primary button cannot be pressed now (it is its tooltip). Returns the content's value and
+/// the answer, `Some` in the frame the user answered (Escape is `Cancel`).
+pub fn card<R>(
     ctx: &egui::Context,
-    id_salt: impl Salt,
+    id_salt: &str,
     width: f32,
     title: &str,
+    primary: &str,
+    blocked: Option<&str>,
     content: impl FnOnce(&mut Ui) -> R,
-) -> (R, bool) {
-    let p = theme::current(ctx);
-    let mut x = false;
-    let resp = egui::Modal::new(Id::unique(id_salt))
-        .backdrop_color(p.overlay)
-        .show(ctx, |ui| {
-            ui.set_width(width);
-            x = modal_title(ui, title);
-            ui.add_space(6.0);
-            content(ui)
-        });
-    let close = resp.should_close() || x;
-    (resp.inner, close)
-}
-
-/// Title row of a dialog with the close button (title, X icon button "Close").
-/// Returns whether the close button was clicked.
-pub fn modal_title(ui: &mut Ui, title: &str) -> bool {
-    let p = theme::current(ui.ctx());
-    let w = ui.available_width();
-    ui.allocate_ui_with_layout(vec2(w, 22.0), Layout::right_to_left(Align::Center), |ui| {
-        let close = icons::icon_button(ui, icons::Icon::X, &t("common.close"), false).clicked();
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            ui.add(
-                egui::Label::new(RichText::new(title).heading().strong().color(p.fg)).truncate(),
-            );
-        });
-        close
-    })
-    .inner
-}
-
-/// Right-aligned button row at the bottom of a [`modal`] (add the primary button first).
-pub fn modal_footer(ui: &mut Ui, buttons: impl FnOnce(&mut Ui)) {
-    ui.add_space(8.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), buttons);
+) -> (Option<R>, Option<worker_ui::dialog::Answer>) {
+    let cancel = t("common.cancel");
+    let buttons = worker_ui::dialog::DialogButtons::new(primary, &cancel).blocked(blocked);
+    let mut open = true;
+    match worker_ui::dialog::Dialog::new(id_salt, title, width)
+        .show(ctx, &mut open, &buttons, content)
+    {
+        Some(r) => (Some(r.inner), r.answer),
+        None => (None, None),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -584,17 +551,12 @@ pub fn elided(
 /// `actions` right (added right to left).
 pub fn page_header(ui: &mut Ui, title: impl FnOnce(&mut Ui), actions: impl FnOnce(&mut Ui)) {
     let p = theme::current(ui.ctx());
-    egui::Frame::NONE
-        .fill(p.surface_2)
-        .inner_margin(egui::Margin::symmetric(10, 0))
-        .show(ui, |ui| {
-            ui.set_height(32.0);
-            ui.set_width(ui.available_width());
-            ui.horizontal_centered(|ui| {
-                title(ui);
-                ui.with_layout(Layout::right_to_left(Align::Center), actions);
-            });
+    crate::widgets::opaque_band(ui, p.surface_2, |ui| {
+        ui.horizontal_centered(|ui| {
+            title(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), actions);
         });
+    });
     let r = ui.min_rect();
     ui.painter()
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -650,6 +612,59 @@ pub fn row_tint(p: &Palette, error: bool, active: bool) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// SRF-2: the page header's band keeps its opaque fill in a disabled window (a card is open),
+    /// so under the scrim it is the crate's band colour with the scrim over it once.
+    #[test]
+    fn the_page_header_band_stays_opaque_when_the_window_is_disabled() {
+        use crate::widgets::test_util::{for_each_shape, test_ctx};
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = test_ctx();
+            ctx.set_theme(theme);
+            let p = theme::current(&ctx);
+            let mut out = None;
+            for _ in 0..2 {
+                out = Some(worker_ui::test_support::run_frame(&ctx, |ui| {
+                    ui.disable();
+                    page_header(ui, |ui| drop(ui.label("Title")), |_| {});
+                }));
+            }
+            let mut found = None;
+            for_each_shape(&out.unwrap(), &mut |s| {
+                if let egui::Shape::Rect(r) = s
+                    && r.rect.width() > 300.0
+                    && (r.rect.height() - 32.0).abs() < 1.0
+                    && r.fill != egui::Color32::TRANSPARENT
+                {
+                    found = Some(r.fill);
+                }
+            });
+            let fill = found.expect("the band was drawn");
+            assert_eq!(fill, p.surface_2, "{theme:?}: the fill is not faded");
+            assert_eq!(fill.a(), 255);
+            // What the user sees under the scrim: the scrim over the band, once.
+            let scrim = worker_ui::card::scrim_color(&ctx);
+            let a = f32::from(scrim.a()) / 255.0;
+            // `Color32` is premultiplied: the scrim's own colour is already scaled by its alpha.
+            let mix = |s: u8, b: u8| (f32::from(s) + f32::from(b) * (1.0 - a)).round() as u8;
+            let seen = [
+                mix(scrim.r(), fill.r()),
+                mix(scrim.g(), fill.g()),
+                mix(scrim.b(), fill.b()),
+            ];
+            let reference = match theme {
+                egui::Theme::Light => [0xAE, 0xAE, 0xB0],
+                egui::Theme::Dark => [0x0E, 0x0E, 0x0E],
+            };
+            for (got, want) in seen.iter().zip(reference) {
+                assert!(
+                    got.abs_diff(want) <= 2,
+                    "{theme:?}: {seen:02X?} vs {reference:02X?}"
+                );
+            }
+            eprintln!("band under scrim {theme:?}: {seen:02X?} (scrim {scrim:?}, band {fill:?})");
+        }
+    }
 
     #[test]
     fn parses_numbers_like_the_ts_field() {

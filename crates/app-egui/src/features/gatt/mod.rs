@@ -37,6 +37,17 @@ const TREE_DEFAULT_W: f32 = 420.0;
 const TREE_MIN_W: f32 = 280.0;
 const TREE_MAX_W: f32 = 760.0;
 
+/// The tree's width range on a page `page_w` wide: in a narrow window (where 55 % of the page
+/// is less than the default) it is held to 55 % at most, the rest stays for the detail.
+fn tree_range(page_w: f32) -> std::ops::RangeInclusive<f32> {
+    let narrow_max = page_w * 0.55;
+    if narrow_max < TREE_DEFAULT_W {
+        TREE_MIN_W.min(narrow_max)..=narrow_max
+    } else {
+        TREE_MIN_W..=TREE_MAX_W
+    }
+}
+
 /// Display name of a UUID: user definition > curated alias > SIG table.
 pub fn uuid_name(uuid: &str, kind: GattNameKind) -> Option<String> {
     crate::model::defs::uuid_display_name(uuid, Some(kind)).map(|c| c.into_owned())
@@ -297,7 +308,17 @@ impl GattPage {
                         Req::DescRead { .. } => "gatt.descReadFailed",
                         Req::DescWrite { .. } => "gatt.descWriteFailed",
                     };
-                    toast::push_error(&mut model.toasts, &e, Some(t(key).into_owned()), now);
+                    if matches!(op.req, Req::Connect) {
+                        toast::push_error_with_advice(
+                            &mut model.toasts,
+                            &e,
+                            t(key).into_owned(),
+                            &t("gatt.connectingHint"),
+                            now,
+                        );
+                    } else {
+                        toast::push_error(&mut model.toasts, &e, Some(t(key).into_owned()), now);
+                    }
                 }
             }
         }
@@ -471,19 +492,17 @@ impl GattPage {
         // BTN-4. While connecting the label itself says so.
         let reason = address.is_none().then(|| t("gatt.blocked_enterAddress"));
         let go = widgets::why_disabled(go, reason.as_deref()).clicked();
-        let p = theme::current(ui.ctx());
-        let mut edit = egui::TextEdit::singleline(&mut self.connect_text)
+        let edit = egui::TextEdit::singleline(&mut self.connect_text)
             .font(egui::TextStyle::Monospace)
             .hint_text("AA:BB:CC:DD:EE:FF")
             .desired_width(150.0);
-        if invalid {
-            edit = edit.text_color(p.err);
-        }
-        let resp = ui.add(edit).on_hover_text(if invalid {
-            t("gatt.invalidAddress")
-        } else {
-            t("gatt.connectAddress")
-        });
+        let resp = ui
+            .add(worker_ui::widgets::text_edit(ui, edit, invalid))
+            .on_hover_text(if invalid {
+                t("gatt.invalidAddress")
+            } else {
+                t("gatt.connectAddress")
+            });
         let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if let Some(a) = address
             && (go || enter)
@@ -603,8 +622,10 @@ impl GattPage {
                 let selected = model.conn.selected_handle(address);
                 egui::Panel::left("gatt_tree")
                     .resizable(true)
-                    .default_size(TREE_DEFAULT_W)
-                    .size_range(TREE_MIN_W..=TREE_MAX_W)
+                    // In a narrow window the tree is at most 55 % of the page, so the detail beside
+                    // it keeps a width its controls fit (a wide window is not limited by this).
+                    .default_size(TREE_DEFAULT_W.min(ui.available_width() * 0.55))
+                    .size_range(tree_range(ui.available_width()))
                     .show_separator_line(false)
                     .frame(egui::Frame::NONE.fill(p.surface))
                     .show(ui, |ui| {
@@ -709,9 +730,11 @@ impl GattPage {
                             };
                             neutral_badge(ui, p, &mtu).on_hover_text(t("gatt.mtuHint"));
                             if info.paired {
-                                badge(ui, &t("gatt.paired"), p.ok);
+                                badge(ui, &t("gatt.paired"), p.ok)
+                                    .on_hover_text(t("gatt.pairedHint"));
                             } else {
-                                neutral_badge(ui, p, &t("gatt.notPaired"));
+                                neutral_badge(ui, p, &t("gatt.notPaired"))
+                                    .on_hover_text(t("gatt.notPairedHint"));
                             }
                             if let Some(s) = info.services.as_deref() {
                                 let text = t_with(
@@ -838,6 +861,12 @@ impl GattPage {
         if icons::button(ui, ButtonKind::Default, Some(icon), &label, !disconnecting).clicked() {
             actions.push(Action::Run(address.clone(), Req::Disconnect));
         }
+    }
+
+    /// Whether the pairing dialog or the unpair confirmation is open (the window behind a card is
+    /// disabled, SRF-2).
+    pub fn card_open(&self) -> bool {
+        self.pair.is_some() || self.unpair.is_some()
     }
 
     fn dialogs(&mut self, ctx: &egui::Context, p: &Palette, bridge: &Bridge, model: &mut Model) {

@@ -32,6 +32,7 @@ use crate::theme::Palette;
 use crate::toast;
 use crate::widgets::editor;
 use crate::widgets::icons::{self, ButtonKind, Icon};
+use worker_ui::dialog::{Answer, Dialog, DialogButtons};
 use worker_ui::icons::ICON_SMALL;
 
 const EXPORT_FORMATS: [LogExportFormat; 3] = [
@@ -311,6 +312,19 @@ impl LogDock {
         }
     }
 
+    /// Opens the note dialog (tests).
+    #[cfg(test)]
+    pub fn open_note(&mut self) {
+        self.note_dialog.open = true;
+        self.note_dialog.focus = true;
+    }
+
+    /// Whether one of the dock's own dialogs (note, save path, clear confirmation) is open: the
+    /// window behind a card is disabled (SRF-2).
+    pub fn card_open(&self) -> bool {
+        self.note_dialog.open || self.path_prompt.is_some() || self.confirm_clear
+    }
+
     /// Opens a requested save dialog. Called by the shell after drawing, with the window
     /// (dialog parent); no-op when nothing was requested.
     pub fn open_dialogs(&mut self, bridge: &Bridge, frame: Option<&eframe::Frame>) {
@@ -526,7 +540,7 @@ impl LogDock {
         dock: &mut DockModel,
         head: Rect,
     ) {
-        ui.painter().rect_filled(head, 0.0, p.surface_2);
+        crate::widgets::face_painter(ui).rect_filled(head, 0.0, p.surface_2);
         ui.painter().hline(
             head.x_range(),
             head.bottom() - 0.5,
@@ -624,12 +638,26 @@ impl LogDock {
                     ui.add_space(8.0);
                     // Room for the address filter and the filter button after the field.
                     let search_w = (ui.available_width() - FILTERS_W).clamp(SEARCH_MIN, SEARCH_W);
-                    let resp = ui.add(
-                        egui::TextEdit::singleline(&mut self.search_draft)
-                            .hint_text(t("log.search"))
-                            .desired_width(search_w)
-                            .font(egui::TextStyle::Body),
-                    );
+                    let field = egui::TextEdit::singleline(&mut self.search_draft)
+                        .hint_text(t("log.search"))
+                        .desired_width(search_w)
+                        .font(egui::TextStyle::Body);
+                    // As high as the buttons and the drop-down beside it, not a field's 34: the
+                    // band is only that high, and the field's lower border was cut off. The
+                    // frame's vertical margin is what is left of the height around the text.
+                    let id = ui.next_auto_id();
+                    let field = worker_ui::widgets::text_edit(ui, field, false);
+                    let mut frame = worker_ui::widgets::field_frame(ui, id, false);
+                    let row_h = ui.text_style_height(&egui::TextStyle::Body);
+                    let stroke = frame.stroke.width.ceil();
+                    let pad = (((worker_ui::theme::CONTROL_HEIGHT - row_h) / 2.0).floor() - stroke)
+                        .max(0.0) as i8;
+                    frame.inner_margin.top = pad;
+                    frame.inner_margin.bottom = pad;
+                    let field = field
+                        .frame(frame)
+                        .min_size(vec2(0.0, worker_ui::theme::CONTROL_HEIGHT));
+                    let resp = ui.add(field);
                     if resp.changed() {
                         self.search_edited = Some(now);
                         ui.ctx()
@@ -736,6 +764,7 @@ impl LogDock {
             .align(egui::RectAlign::TOP_END)
             .show(|ui| {
                 ui.set_min_width(220.0);
+                worker_ui::widgets::menu_items(ui);
                 for f in EXPORT_FORMATS {
                     if ui.button(t(export_label_key(f))).clicked() {
                         self.export_filter = model.log.filter().clone();
@@ -754,20 +783,26 @@ impl LogDock {
         let busy = self.note.is_some();
         let mut submit = false;
         let mut cancel = false;
-        let modal = egui::Modal::new(egui::Id::unique("log_note_dialog"))
-            .backdrop_color(p.overlay)
-            .show(ctx, |ui| {
-                ui.set_width(420.0);
-                if editor::modal_title(ui, &t("log.noteTitle")) {
-                    cancel = true;
-                }
-                ui.add_space(6.0);
-                let edit = ui.add(
-                    egui::TextEdit::multiline(&mut self.note_dialog.text)
-                        .hint_text(t("log.notePlaceholder"))
-                        .desired_rows(3)
-                        .desired_width(f32::INFINITY),
-                );
+        let can = !busy && !self.note_dialog.text.trim().is_empty();
+        let title = t("log.noteTitle");
+        let primary = t("common.add");
+        let cancel_label = t("common.cancel");
+        let why = (!can).then(|| {
+            if busy {
+                t("common.loading")
+            } else {
+                t("log.notePlaceholder")
+            }
+        });
+        let buttons = DialogButtons::new(&primary, &cancel_label).blocked(why.as_deref());
+        let mut open = true;
+        let shown =
+            Dialog::new("log_note_dialog", &title, 420.0).show(ctx, &mut open, &buttons, |ui| {
+                let field = egui::TextEdit::multiline(&mut self.note_dialog.text)
+                    .hint_text(t("log.notePlaceholder"))
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY);
+                let edit = ui.add(worker_ui::widgets::text_edit(ui, field, false));
                 if self.note_dialog.focus {
                     edit.request_focus();
                     self.note_dialog.focus = false;
@@ -778,22 +813,11 @@ impl LogDock {
                     submit = true;
                 }
                 ui.label(RichText::new(t("log.noteHint")).small().color(p.fg_faint));
-                ui.add_space(8.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let can = !busy && !self.note_dialog.text.trim().is_empty();
-                    if icons::button(ui, ButtonKind::Primary, None, &t("common.add"), can).clicked()
-                    {
-                        submit = true;
-                    }
-                    if icons::button(ui, ButtonKind::Default, None, &t("common.cancel"), true)
-                        .clicked()
-                    {
-                        cancel = true;
-                    }
-                });
             });
-        if modal.should_close() {
-            cancel = true;
+        match shown.and_then(|s| s.answer) {
+            Some(Answer::Primary) => submit = true,
+            Some(Answer::Cancel) => cancel = true,
+            None => {}
         }
         let text = self.note_dialog.text.trim().to_owned();
         if submit && !busy && !text.is_empty() {
@@ -812,23 +836,25 @@ impl LogDock {
         };
         let mut submit = false;
         let mut cancel = false;
-        let modal = egui::Modal::new(egui::Id::unique("log_save_path_dialog"))
-            .backdrop_color(p.overlay)
-            .show(ctx, |ui| {
-                ui.set_width(520.0);
-                if editor::modal_title(ui, &t("log.savePathTitle")) {
-                    cancel = true;
-                }
-                ui.add_space(4.0);
+        let can = !prompt.text.trim().is_empty();
+        let title = t("log.savePathTitle");
+        let primary = t("common.save");
+        let cancel_label = t("common.cancel");
+        let why = (!can).then(|| t("log.savePathHint"));
+        let buttons = DialogButtons::new(&primary, &cancel_label).blocked(why.as_deref());
+        let mut open = true;
+        let shown = Dialog::new("log_save_path_dialog", &title, 520.0).show(
+            ctx,
+            &mut open,
+            &buttons,
+            |ui| {
                 ui.add(
                     egui::Label::new(RichText::new(t("log.savePathHint")).color(p.fg_muted)).wrap(),
                 );
-                ui.add_space(6.0);
-                let edit = ui.add(
-                    egui::TextEdit::singleline(&mut prompt.text)
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(f32::INFINITY),
-                );
+                let field = egui::TextEdit::singleline(&mut prompt.text)
+                    .font(egui::TextStyle::Monospace)
+                    .desired_width(f32::INFINITY);
+                let edit = ui.add(worker_ui::widgets::text_edit(ui, field, false));
                 if prompt.focus {
                     edit.request_focus();
                     prompt.focus = false;
@@ -836,23 +862,12 @@ impl LogDock {
                 if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     submit = true;
                 }
-                ui.add_space(8.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let can = !prompt.text.trim().is_empty();
-                    if icons::button(ui, ButtonKind::Primary, None, &t("common.save"), can)
-                        .clicked()
-                    {
-                        submit = true;
-                    }
-                    if icons::button(ui, ButtonKind::Default, None, &t("common.cancel"), true)
-                        .clicked()
-                    {
-                        cancel = true;
-                    }
-                });
-            });
-        if modal.should_close() {
-            cancel = true;
+            },
+        );
+        match shown.and_then(|s| s.answer) {
+            Some(Answer::Primary) => submit = true,
+            Some(Answer::Cancel) => cancel = true,
+            None => {}
         }
         let path = prompt.text.trim().to_owned();
         let target = prompt.target;
@@ -874,6 +889,7 @@ fn address_filter(ui: &mut Ui, model: &mut Model) {
         .width(150.0)
         .selected_text(RichText::new(current.as_deref().unwrap_or(&all)).monospace())
         .show_ui(ui, |ui| {
+            worker_ui::widgets::menu_items(ui);
             if ui
                 .selectable_label(current.is_none(), all.as_ref())
                 .clicked()

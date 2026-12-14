@@ -63,48 +63,44 @@ pub fn show(
     ui.painter().rect_filled(rect, 0.0, p.surface);
 
     // Header: #seq, direction badge, op · copy menu, close.
-    egui::Frame::NONE
-        .fill(p.surface_2)
-        .inner_margin(egui::Margin::symmetric(10, 0))
-        .show(ui, |ui| {
-            ui.set_height(32.0);
-            ui.set_width(ui.available_width());
-            ui.horizontal_centered(|ui| {
-                ui.label(RichText::new(format!("#{}", e.seq)).monospace().color(p.fg));
-                badge(ui, &t(dir_key(e.dir)), dir_color(p, e.dir));
-                ui.label(RichText::new(e.op.as_str()).monospace().color(p.fg));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if icons::icon_button(ui, icons::Icon::X, &t("log.detail.close"), false)
-                        .clicked()
-                    {
-                        action = Some(DetailAction::Close);
-                    }
-                    let copy = icons::icon_button(ui, icons::Icon::Copy, &t("common.copy"), false);
-                    egui::Popup::menu(&copy)
-                        .align(egui::RectAlign::BOTTOM_END)
-                        .show(|ui| {
-                            ui.set_min_width(160.0);
-                            if let Some(h) = hex {
-                                if ui.button(t("log.detail.copyHex")).clicked() {
-                                    action = Some(DetailAction::Copy(format_hex(h, None)));
-                                }
-                                if ui.button(t("log.detail.copyDump")).clicked() {
-                                    action = Some(DetailAction::Copy(hex_dump_text(h, 16)));
-                                }
+    crate::widgets::opaque_frame(ui, p.surface_2, egui::Margin::symmetric(10, 0), |ui| {
+        ui.set_height(32.0);
+        ui.set_width(ui.available_width());
+        ui.horizontal_centered(|ui| {
+            ui.label(RichText::new(format!("#{}", e.seq)).monospace().color(p.fg));
+            badge(ui, &t(dir_key(e.dir)), dir_color(p, e.dir));
+            ui.label(RichText::new(e.op.as_str()).monospace().color(p.fg));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if icons::icon_button(ui, icons::Icon::X, &t("log.detail.close"), false).clicked() {
+                    action = Some(DetailAction::Close);
+                }
+                let copy = icons::icon_button(ui, icons::Icon::Copy, &t("common.copy"), false);
+                egui::Popup::menu(&copy)
+                    .align(egui::RectAlign::BOTTOM_END)
+                    .show(|ui| {
+                        ui.set_min_width(160.0);
+                        worker_ui::widgets::menu_items(ui);
+                        if let Some(h) = hex {
+                            if ui.button(t("log.detail.copyHex")).clicked() {
+                                action = Some(DetailAction::Copy(format_hex(h, None)));
                             }
-                            if ui.button(t("log.detail.copyText")).clicked() {
-                                action = Some(DetailAction::Copy(ble_core::export::txt_line(e)));
+                            if ui.button(t("log.detail.copyDump")).clicked() {
+                                action = Some(DetailAction::Copy(hex_dump_text(h, 16)));
                             }
-                            if ui.button(t("log.detail.copyJson")).clicked() {
-                                match ble_core::export::jsonl_line(e) {
-                                    Ok(line) => action = Some(DetailAction::Copy(line)),
-                                    Err(err) => tracing::warn!("log entry to JSON failed: {err}"),
-                                }
+                        }
+                        if ui.button(t("log.detail.copyText")).clicked() {
+                            action = Some(DetailAction::Copy(ble_core::export::txt_line(e)));
+                        }
+                        if ui.button(t("log.detail.copyJson")).clicked() {
+                            match ble_core::export::jsonl_line(e) {
+                                Ok(line) => action = Some(DetailAction::Copy(line)),
+                                Err(err) => tracing::warn!("log entry to JSON failed: {err}"),
                             }
-                        });
-                });
+                        }
+                    });
             });
         });
+    });
     let r = ui.min_rect();
     ui.painter()
         .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -138,6 +134,14 @@ fn body(ui: &mut Ui, p: &Palette, e: &LogEntry, hex: Option<&str>, dump_width: &
             ui.end_row();
             label(ui, "log.detail.role");
             ui.label(RichText::new(t(role_key(e.role))).color(p.fg));
+            ui.end_row();
+            label(ui, "log.detail.origin");
+            let origin = if e.origin == Some(ble_core::types::LogOrigin::Macro) {
+                "log.originMacro"
+            } else {
+                "log.originUser"
+            };
+            ui.label(RichText::new(t(origin)).color(p.fg));
             ui.end_row();
             if let Some(a) = &e.address {
                 label(ui, "log.detail.address");

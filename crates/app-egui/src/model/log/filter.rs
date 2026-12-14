@@ -42,7 +42,8 @@ fn some_items<T>(v: &Option<Vec<T>>) -> bool {
 
 /// Anything set? (blank text and empty lists do not count)
 pub fn is_active(f: &LogFilter) -> bool {
-    some_items(&f.roles)
+    some_items(&f.origins)
+        || some_items(&f.roles)
         || some_items(&f.dirs)
         || some_items(&f.ops)
         || nonblank(&f.address).is_some()
@@ -55,6 +56,7 @@ pub fn is_active(f: &LogFilter) -> bool {
 /// Number of distinct filter dimensions in use (badge on the filter button).
 pub fn count_parts(f: &LogFilter) -> usize {
     [
+        some_items(&f.origins),
         some_items(&f.roles),
         some_items(&f.dirs),
         some_items(&f.ops),
@@ -77,6 +79,7 @@ pub fn normalize(f: &LogFilter) -> Option<LogFilter> {
         v.clone().filter(|v| !v.is_empty())
     }
     Some(LogFilter {
+        origins: list(&f.origins),
         roles: list(&f.roles),
         dirs: list(&f.dirs),
         ops: list(&f.ops),
@@ -143,6 +146,7 @@ pub(crate) mod tests {
             message: None,
             duration_ms: None,
             decoded: None,
+            origin: None,
         }
     }
 
@@ -179,6 +183,37 @@ pub(crate) mod tests {
             ..LogFilter::default()
         };
         assert_eq!(count_parts(&f), 3);
+    }
+
+    /// #23: "Sent by" is a filter group like the others: it counts, it survives
+    /// `normalize`, "user" matches the entries without an origin and "macro" the others.
+    #[test]
+    fn origin_is_a_filter_group() {
+        use ble_core::types::LogOrigin;
+        let from_macro = LogEntry {
+            origin: Some(LogOrigin::Macro),
+            ..entry()
+        };
+        let f = |o| LogFilter {
+            origins: Some(vec![o]),
+            ..LogFilter::default()
+        };
+        assert!(is_active(&f(LogOrigin::Macro)));
+        assert_eq!(count_parts(&f(LogOrigin::User)), 1);
+        assert_eq!(normalize(&f(LogOrigin::Macro)), Some(f(LogOrigin::Macro)));
+        assert!(!is_active(&LogFilter {
+            origins: Some(vec![]),
+            ..LogFilter::default()
+        }));
+        let user = pred(f(LogOrigin::User));
+        let mac = pred(f(LogOrigin::Macro));
+        assert!(user(&entry()) && !user(&from_macro));
+        assert!(mac(&from_macro) && !mac(&entry()));
+        let both = pred(LogFilter {
+            origins: Some(vec![LogOrigin::User, LogOrigin::Macro]),
+            ..LogFilter::default()
+        });
+        assert!(both(&entry()) && both(&from_macro));
     }
 
     #[test]

@@ -26,6 +26,13 @@ enum Job {
     Stop(Pending<()>),
 }
 
+/// The iBeacon helper fits one line from this width up (UUID field, Major, Minor, the power with
+/// its unit and the button).
+const IBEACON_ONE_LINE_W: f32 = 900.0;
+
+/// The data field of the beacon form is at least this wide beside the company ID.
+const DATA_MIN_W: f32 = 240.0;
+
 /// iBeacon helper fields (local: they only fill the form) and the running command.
 pub struct BeaconState {
     ib: IBeaconInput,
@@ -142,9 +149,12 @@ impl BeaconState {
                     let mut text = format!("● {}", t("peripheral.beacon.running"));
                     if let Some(a) = &active {
                         text.push_str(&format!(
-                            " · {} · {} B",
+                            " · {} · {}",
                             company_id_hex(a.company_id),
-                            a.data.len() / 2
+                            crate::i18n::t_with(
+                                "gatt.bytesShort",
+                                &[("count", &(a.data.len() / 2).to_string())]
+                            )
                         ));
                     }
                     ed::badge(ui, &text, p.ok);
@@ -152,76 +162,104 @@ impl BeaconState {
                     ed::badge(ui, &t("peripheral.beacon.stopped"), p.fg_muted);
                 }
             });
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+            // The company ID and the data side by side when the data field keeps at least 240; in
+            // a narrower pane the data goes under the company ID. The buttons have a line of
+            // their own under the fields, so they are in view with an empty form and in a
+            // narrow window too.
+            let gap = 12.0;
+            let company_w = 150.0;
+            let side_by_side = ui.available_width() - company_w - gap >= DATA_MIN_W;
+            let data_w = if side_by_side {
+                (ui.available_width() - company_w - gap).min(420.0)
+            } else {
+                ui.available_width().min(420.0)
+            };
+            let mut fields = |ui: &mut Ui| {
                 let company_issues = issues_at(&issues, "companyId");
                 let hint = company
                     .map(str::to_owned)
                     .unwrap_or_else(|| t("peripheral.beacon.companyHint").into_owned());
-                ed::labeled(ui, &t("peripheral.beacon.companyId"), Some(&hint), |ui| {
-                    ed::text_field(
-                        ui,
-                        &mut draft.company_id,
-                        FieldStyle::default()
-                            .width(150.0)
-                            .mono()
-                            .invalid(!company_issues.is_empty())
-                            .hint("004C"),
-                    );
-                    ed::issue_text(ui, company_issues, describe);
-                });
-                let data_issues = issues_at(&issues, "data");
-                ed::labeled(ui, &t("peripheral.beacon.data"), None, |ui| {
-                    ed::hex_field(
-                        ui,
-                        &mut draft.data,
-                        true,
-                        FieldStyle::default()
-                            .width(420.0)
-                            .invalid(data_issues.iter().any(|i| i.is_error()))
-                            .hint("HEX"),
-                    );
-                    ed::issue_text(ui, data_issues, describe);
-                });
-                ui.vertical(|ui| {
-                    ui.add_space(16.0);
-                    ui.horizontal(|ui| {
-                        if changed
-                            && icons::button(
-                                ui,
-                                ButtonKind::Default,
-                                None,
-                                &t("peripheral.beacon.restart"),
-                                !busy,
-                            )
-                            .clicked()
-                        {
-                            restart = true;
-                        }
-                        let (kind, label, icon) = if running {
-                            (
-                                ButtonKind::Default,
-                                t("peripheral.beacon.stop"),
-                                Icon::Square,
-                            )
-                        } else {
-                            (
-                                ButtonKind::Primary,
-                                t("peripheral.beacon.start"),
-                                Icon::Radio,
-                            )
-                        };
-                        let icon = if busy { Icon::LoaderCircle } else { icon };
-                        toggle = icons::button(
+                // Each field keeps its own width, so its hint wraps there and does not widen it.
+                ui.scope(|ui| {
+                    ui.set_max_width(company_w);
+                    ed::labeled(ui, &t("peripheral.beacon.companyId"), Some(&hint), |ui| {
+                        ed::text_field(
                             ui,
-                            kind,
-                            Some(icon),
-                            &label,
-                            !busy && (running || !has_error),
-                        )
-                        .clicked();
+                            &mut draft.company_id,
+                            FieldStyle::default()
+                                .width(company_w)
+                                .mono()
+                                .invalid(!company_issues.is_empty())
+                                .hint("004C"),
+                        );
+                        ed::issue_text(ui, company_issues, describe);
                     });
                 });
+                let data_issues = issues_at(&issues, "data");
+                ui.scope(|ui| {
+                    ui.set_max_width(data_w);
+                    ed::labeled(
+                        ui,
+                        &t("peripheral.beacon.data"),
+                        Some(&t("peripheral.beacon.dataHint")),
+                        |ui| {
+                            ed::hex_field(
+                                ui,
+                                &mut draft.data,
+                                true,
+                                FieldStyle::default()
+                                    .width(data_w)
+                                    .invalid(data_issues.iter().any(|i| i.is_error()))
+                                    .hint("HEX"),
+                            );
+                            ed::issue_text(ui, data_issues, describe);
+                        },
+                    );
+                });
+            };
+            if side_by_side {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    fields(ui);
+                });
+            } else {
+                fields(ui);
+            }
+            ui.horizontal_wrapped(|ui| {
+                if changed
+                    && icons::button(
+                        ui,
+                        ButtonKind::Default,
+                        None,
+                        &t("peripheral.beacon.restart"),
+                        !busy,
+                    )
+                    .clicked()
+                {
+                    restart = true;
+                }
+                let (kind, label, icon) = if running {
+                    (
+                        ButtonKind::Default,
+                        t("peripheral.beacon.stop"),
+                        Icon::Square,
+                    )
+                } else {
+                    (
+                        ButtonKind::Primary,
+                        t("peripheral.beacon.start"),
+                        Icon::Radio,
+                    )
+                };
+                let icon = if busy { Icon::LoaderCircle } else { icon };
+                toggle = icons::button(
+                    ui,
+                    kind,
+                    Some(icon),
+                    &label,
+                    !busy && (running || !has_error),
+                )
+                .clicked();
             });
             if changed {
                 ui.label(
@@ -254,20 +292,35 @@ impl BeaconState {
                     .color(p.fg_muted),
             );
             ed::faint(ui, &t("peripheral.beacon.ibeaconHint"));
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+            // Everything on one line when it fits; otherwise the UUID, Major and Minor on the
+            // first and the power and the button on the second.
+            let one_line = ui.available_width() >= IBEACON_ONE_LINE_W;
+            let ib = &mut self.ib;
+            let num = |invalid: bool| NumOptions {
+                integer: true,
+                nullable: false,
+                style: FieldStyle::default().width(90.0).invalid(invalid),
+                ..NumOptions::default()
+            };
+            // The UUID field is as wide as its 36 characters in the monospace font need.
+            let uuid_w = worker_ui::widgets::text_width(
+                ui,
+                "E2C56DB5-DFFB-48D2-B060-D0F5A71096E0",
+                egui::TextStyle::Monospace,
+            ) + 28.0;
+            let first = |ui: &mut Ui, ib: &mut IBeaconInput| {
                 ed::labeled(ui, "UUID", None, |ui| {
                     ui.horizontal_top(|ui| {
                         ed::text_field(
                             ui,
-                            &mut self.ib.uuid,
+                            &mut ib.uuid,
                             FieldStyle::default()
-                                .width(320.0)
+                                .width(uuid_w)
                                 .mono()
                                 .invalid(err == Some(IBeaconError::Uuid)),
                         );
                         if dice_button(ui, &t("peripheral.gatt.randomUuid")).clicked() {
-                            self.ib.uuid = random_uuid128().to_uppercase();
+                            ib.uuid = random_uuid128().to_uppercase();
                         }
                     });
                     if err == Some(IBeaconError::Uuid) {
@@ -278,17 +331,11 @@ impl BeaconState {
                         );
                     }
                 });
-                let num = |invalid: bool| NumOptions {
-                    integer: true,
-                    nullable: false,
-                    style: FieldStyle::default().width(90.0).invalid(invalid),
-                    ..NumOptions::default()
-                };
                 ed::labeled(ui, "Major", None, |ui| {
                     ed::num_field(
                         ui,
                         "ib_major",
-                        &mut self.ib.major,
+                        &mut ib.major,
                         num(err == Some(IBeaconError::Major)),
                     );
                 });
@@ -296,39 +343,27 @@ impl BeaconState {
                     ed::num_field(
                         ui,
                         "ib_minor",
-                        &mut self.ib.minor,
+                        &mut ib.minor,
                         num(err == Some(IBeaconError::Minor)),
                     );
                 });
-                ed::labeled(
-                    ui,
-                    &t("peripheral.beacon.measuredPower"),
-                    Some(&t("peripheral.beacon.measuredPowerHint")),
-                    |ui| {
-                        // FRM-3: the unit after the field, not in the label.
-                        ui.horizontal(|ui| {
-                            ed::num_field(
-                                ui,
-                                "ib_power",
-                                &mut self.ib.measured_power,
-                                num(err == Some(IBeaconError::Power)),
-                            );
-                            ui.weak(t("common.unit_dbm"));
-                        });
-                    },
-                );
-                ui.vertical(|ui| {
-                    ui.add_space(16.0);
-                    apply = icons::button(
-                        ui,
-                        ButtonKind::Default,
-                        Some(Icon::Wand2),
-                        &t("peripheral.beacon.apply"),
-                        result.is_ok(),
-                    )
-                    .clicked();
+            };
+            if one_line {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    first(ui, ib);
+                    apply |= ib_second(ui, ib, err, &result, &num);
                 });
-            });
+            } else {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    first(ui, ib);
+                });
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    apply |= ib_second(ui, ib, err, &result, &num);
+                });
+            }
             if let Ok((_, data)) = &result {
                 ui.label(
                     RichText::new(format!("{} · {data}", format_company_id(APPLE_COMPANY_ID)))
@@ -355,4 +390,44 @@ fn section(ui: &mut Ui, p: &Palette, content: impl FnOnce(&mut Ui)) {
             ui.spacing_mut().item_spacing.y = 8.0;
             content(ui);
         });
+}
+
+/// The power field with its unit and the button that fills the form from the iBeacon fields.
+/// Returns whether the button was pressed.
+fn ib_second(
+    ui: &mut Ui,
+    ib: &mut IBeaconInput,
+    err: Option<IBeaconError>,
+    result: &Result<(u16, String), IBeaconError>,
+    num: &dyn Fn(bool) -> NumOptions<'static>,
+) -> bool {
+    ed::labeled(
+        ui,
+        &t("peripheral.beacon.measuredPower"),
+        Some(&t("peripheral.beacon.measuredPowerHint")),
+        |ui| {
+            // FRM-3: the unit after the field, not in the label.
+            ui.horizontal(|ui| {
+                ed::num_field(
+                    ui,
+                    "ib_power",
+                    &mut ib.measured_power,
+                    num(err == Some(IBeaconError::Power)),
+                );
+                ui.weak(t("common.unit_dbm"));
+            });
+        },
+    );
+    ui.vertical(|ui| {
+        ui.add_space(16.0);
+        icons::button(
+            ui,
+            ButtonKind::Default,
+            Some(Icon::Wand2),
+            &t("peripheral.beacon.apply"),
+            result.is_ok(),
+        )
+        .clicked()
+    })
+    .inner
 }

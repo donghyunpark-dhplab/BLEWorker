@@ -18,6 +18,11 @@ use worker_ui::toolbar::{Block, toolbar};
 
 /// Width of the manual address field next to the target list.
 const ADDRESS_W: f32 = 176.0;
+/// The status dot: the room it takes in front of its text and its radius (as `editor::status_dot`).
+const STATUS_DOT_W: f32 = 8.0;
+const STATUS_DOT_RADIUS: f32 = 3.5;
+/// What the target drop-down needs besides its longest entry (padding and the arrow).
+const SELECT_EXTRA: f32 = 56.0;
 
 /// What the user asked for in the panel this frame.
 pub enum RunAction {
@@ -80,6 +85,7 @@ impl MacrosPage {
                 // SPC-1: the target on the left and the run button at the right wrap by group
                 // (N15), so neither is cut at a narrow width; the hint has a line of its own.
                 let grid = super::editor::form_grid(ui);
+                let panel_right = ui.max_rect().right();
                 toolbar(ui, "macro_run_bar", &[false], &[false], |ui, block, _| {
                     if block == Block::Right {
                         if running {
@@ -130,9 +136,24 @@ impl MacrosPage {
                     };
                     grid.row(ui, &t("macros.run.target"), None, None, |ui| {
                         let gap = ui.spacing().item_spacing.x;
-                        let room = ui.available_width();
+                        // The toolbar hands its blocks more room than the panel has (the
+                        // Run button's group is beside it): never plan past the panel's edge.
+                        let room = ui.available_width().min(panel_right - ui.cursor().left());
+                        // The drop-down is never narrower than its longest entry and its arrow
+                        // need (it grows past the width it is given): the address field gets
+                        // what is left of that, so the pair stays inside the room.
+                        let widest = items
+                            .iter()
+                            .map(|(_, label)| {
+                                worker_ui::widgets::text_width(ui, label, egui::TextStyle::Body)
+                            })
+                            .fold(0.0, f32::max);
+                        let select_min = widest + SELECT_EXTRA;
                         let address_w = if manual {
-                            ADDRESS_W.min(room / 2.0)
+                            ADDRESS_W
+                                .min(room / 2.0)
+                                .min(room - select_min - gap)
+                                .max(80.0)
                         } else {
                             0.0
                         };
@@ -166,14 +187,17 @@ impl MacrosPage {
                         }
                     });
                 });
-                if connected.is_empty() {
+                // The hint for the target sits right under the row that holds the input (N9).
+                let target_hint = if connected.is_empty() {
+                    Some("macros.run.noConnections")
+                } else if manual {
+                    Some("macros.run.manualHint")
+                } else {
+                    None
+                };
+                if let Some(key) = target_hint {
                     ui.add(
-                        egui::Label::new(
-                            RichText::new(t("macros.run.noConnections"))
-                                .small()
-                                .color(p.fg_faint),
-                        )
-                        .wrap(),
+                        egui::Label::new(RichText::new(t(key)).small().color(p.fg_faint)).wrap(),
                     );
                 }
 
@@ -194,7 +218,17 @@ fn progress(ui: &mut Ui, p: &Palette, draft: &MacroDraft, run: &MacroRun, runnin
         .iter()
         .filter(|s| !matches!(s, StepDraft::Comment { .. }))
         .count();
-    let done_steps = run.step_results.len();
+    // Comments are not steps that run: a result at a comment's index is not counted.
+    let done_steps = run
+        .step_results
+        .keys()
+        .filter(|&&i| {
+            draft
+                .steps
+                .get(i as usize)
+                .is_some_and(|s| !matches!(s, StepDraft::Comment { .. }))
+        })
+        .count();
     let elapsed = if running {
         run.elapsed_ms.max(now_ms() - run.started_at)
     } else {
@@ -206,75 +240,102 @@ fn progress(ui: &mut Ui, p: &Palette, draft: &MacroDraft, run: &MacroRun, runnin
     }
     let fraction = run_fraction(run, draft.repeat, draft.steps.len());
     let color = state_color(p, run.state, run.failed_iterations);
-    let state_text = if running && run.state != MacroRunState::Running {
-        t("macros.state.running")
-    } else {
-        t(&format!("macros.state.{}", state_key(run.state)))
-    };
+    // A step passed, a step failed or an iteration ended each say so while the run goes on (N3).
+    let state_text = t(&format!("macros.state.{}", state_key(run.state)));
 
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(16.0, 4.0);
         editor::badge(ui, &state_text, color);
-        let muted = |ui: &mut Ui, label: &str, value: String, tail: Option<String>| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 3.0;
-                ui.label(RichText::new(label).color(p.fg_muted));
-                ui.label(RichText::new(value).strong().color(p.fg));
-                if let Some(tail) = tail {
-                    ui.label(RichText::new(tail).color(p.fg_muted));
-                }
-            });
+        // Each group is ONE label (a text of several colours): a nested `Ui` per group would not
+        // be moved to the next line by the wrapping row, it would run past the pane's right edge
+        // and every width after it (the progress bar, the form) would follow.
+        // A group is ONE widget of one allocated rectangle (a dot, if it has one, then the text of
+        // several colours): a wrapping row moves it whole to the next line, and the dot, drawn
+        // by the painter as a filled circle (as `editor::status_dot`; a glyph would be larger and
+        // vary with the font), is placed from the same rectangle as its text, so it follows the
+        // text to a new line and stays at the middle of its height.
+        let group = |ui: &mut Ui, dot: Option<egui::Color32>, parts: &[(String, egui::Color32)]| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let gap = 3.0;
+            let mut job = egui::text::LayoutJob::default();
+            for (i, (text, color)) in parts.iter().enumerate() {
+                let lead = if i == 0 { 0.0 } else { gap };
+                job.append(text, lead, egui::TextFormat::simple(font.clone(), *color));
+            }
+            job.wrap.max_width = f32::INFINITY;
+            let galley = ui.painter().layout_job(job);
+            let text_x = if dot.is_some() {
+                STATUS_DOT_W + gap
+            } else {
+                0.0
+            };
+            let size = vec2(text_x + galley.size().x, galley.size().y);
+            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            if let Some(color) = dot {
+                ui.painter().circle_filled(
+                    egui::pos2(rect.left() + STATUS_DOT_W / 2.0, rect.center().y),
+                    STATUS_DOT_RADIUS,
+                    color,
+                );
+            }
+            ui.painter().galley(
+                egui::pos2(rect.left() + text_x, rect.top()),
+                galley,
+                egui::Color32::PLACEHOLDER,
+            );
         };
         let iteration = (run.iteration + 1).min(draft.repeat.max(1.0) as u32);
-        muted(
+        group(
             ui,
-            &t("macros.run.iteration"),
-            iteration.to_string(),
-            Some(format!("/ {}", draft.repeat)),
+            None,
+            &[
+                (t("macros.run.iteration").into_owned(), p.fg_muted),
+                (iteration.to_string(), p.fg),
+                (format!("/ {}", draft.repeat), p.fg_muted),
+            ],
         );
-        muted(
+        group(
             ui,
-            &t("macros.run.step"),
-            run.current_step
-                .map_or_else(|| "–".to_owned(), |s| (s + 1).to_string()),
-            Some(format!(
-                "/ {}  ({done_steps}/{total_steps})",
-                draft.steps.len()
-            )),
+            None,
+            &[
+                (t("macros.run.step").into_owned(), p.fg_muted),
+                (
+                    run.current_step
+                        .map_or_else(|| "–".to_owned(), |s| (s + 1).to_string()),
+                    p.fg,
+                ),
+                (
+                    format!("/ {}  ({done_steps}/{total_steps})", draft.steps.len()),
+                    p.fg_muted,
+                ),
+            ],
         );
-        muted(ui, &t("macros.run.elapsed"), format_duration(elapsed), None);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            editor::status_dot(ui, p.ok);
-            ui.label(RichText::new(format!("{} ", t("macros.run.passed"))).color(p.ok));
-            ui.label(
-                RichText::new(run.passed_iterations.to_string())
-                    .strong()
-                    .color(p.ok),
-            );
-        });
-        let failed_color = if run.failed_iterations > 0 {
-            p.err
-        } else {
-            p.fg_muted
-        };
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            editor::status_dot(
-                ui,
-                if run.failed_iterations > 0 {
-                    p.err
-                } else {
-                    p.fg_faint
-                },
-            );
-            ui.label(RichText::new(format!("{} ", t("macros.run.failed"))).color(failed_color));
-            ui.label(
-                RichText::new(run.failed_iterations.to_string())
-                    .strong()
-                    .color(failed_color),
-            );
-        });
+        group(
+            ui,
+            None,
+            &[
+                (t("macros.run.elapsed").into_owned(), p.fg_muted),
+                (format_duration(elapsed), p.fg),
+            ],
+        );
+        group(
+            ui,
+            Some(p.ok),
+            &[
+                (t("macros.run.passed").into_owned(), p.ok),
+                (run.passed_iterations.to_string(), p.ok),
+            ],
+        );
+        let failed = run.failed_iterations > 0;
+        let failed_color = if failed { p.err } else { p.fg_muted };
+        group(
+            ui,
+            Some(if failed { p.err } else { p.fg_faint }),
+            &[
+                (t("macros.run.failed").into_owned(), failed_color),
+                (run.failed_iterations.to_string(), failed_color),
+            ],
+        );
         ui.label(
             RichText::new(&run.address)
                 .small()

@@ -85,6 +85,15 @@ pub fn address_type_key(a: AddressType) -> &'static str {
     }
 }
 
+/// The tooltip of an address cell: the type and what it means.
+pub fn address_type_hint_key(a: AddressType) -> &'static str {
+    match a {
+        AddressType::Public => "scan.addrType.publicHint",
+        AddressType::Random => "scan.addrType.randomHint",
+        AddressType::Unknown => "scan.addrType.unknown",
+    }
+}
+
 pub fn address_type_short_key(a: AddressType) -> &'static str {
     match a {
         AddressType::Public => "scan.addrType.publicShort",

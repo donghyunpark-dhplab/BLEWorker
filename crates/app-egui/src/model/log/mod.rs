@@ -402,6 +402,7 @@ mod tests {
                 message: None,
                 duration_ms: None,
                 decoded: None,
+                origin: None,
             }
         }
     }

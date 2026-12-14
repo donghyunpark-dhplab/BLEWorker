@@ -40,7 +40,13 @@ pub fn show(ui: &mut Ui, p: &Palette, state: &mut PreviewState, parser: &ParserD
                 if let Some(n) = &norm
                     && !n.is_empty()
                 {
-                    editor::faint(ui, &format!("{} B", n.len() / 2));
+                    editor::faint(
+                        ui,
+                        &crate::i18n::t_with(
+                            "gatt.bytesShort",
+                            &[("count", &(n.len() / 2).to_string())],
+                        ),
+                    );
                 }
             });
             let invalid = !sample.is_empty() && norm.is_none();

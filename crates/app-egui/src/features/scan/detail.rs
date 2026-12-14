@@ -62,7 +62,7 @@ fn section(ui: &mut Ui, p: &Palette, state: &mut DetailState, s: Section, title:
     let open = state.is_open(s);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, p.surface_2);
+    crate::widgets::face_painter(ui).rect_filled(rect, 0.0, p.surface_2);
     painter.hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, p.line));
     let color = if resp.hovered() { p.fg } else { p.fg_muted };
     // `ChevronDown` / `ChevronRight` small icon, `gap-1`, title.
@@ -414,7 +414,6 @@ fn summary(
                 t("scan.detail.advType"),
                 t("scan.detail.firstSeen"),
                 t("scan.detail.lastSeen"),
-                t("scan.detail.connectable"),
                 t("scan.detail.manufacturer"),
             ];
             let name_refs: Vec<&str> = names.iter().map(|n| n.as_ref()).collect();
@@ -458,7 +457,8 @@ fn summary(
                 },
             );
             let src = t(d.ref_power.source.label_key());
-            row(ui, &names[4], Some(&src), &mut |ui| {
+            let ref_hint = t_with("scan.detail.refPowerHint", &[("src", src.as_ref())]);
+            row(ui, &names[4], Some(&ref_hint), &mut |ui| {
                 ui.label(mono_text(p, format!("{p_ref} dBm")));
                 faint(ui, p, src.as_ref());
             });
@@ -504,18 +504,10 @@ fn summary(
                     t_with("scan.detail.ago", &[("age", &format_age(d.last_seen, now))]),
                 );
             });
-            row(ui, &names[11], no_raw_hover, &mut |ui| {
-                let v = if !raw {
-                    "–".into()
-                } else if d.connectable {
-                    t("common.yes")
-                } else {
-                    t("common.no")
-                };
-                ui.label(RichText::new(v).color(p.fg));
-            });
+            // "Connectable" is said by the class badge and by the advertisement type above, so no
+            // row of its own (N8).
             if let (Some(m), Some(src)) = (&d.manufacturer, d.manufacturer_source) {
-                row(ui, &names[12], None, &mut |ui| {
+                row(ui, &names[11], None, &mut |ui| {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         manufacturer_label(ui, p, m, src);

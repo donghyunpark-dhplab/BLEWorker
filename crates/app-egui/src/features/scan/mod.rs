@@ -37,6 +37,8 @@ const RSSI_SLIDER_MAX: i32 = -30;
 /// Vertical room above and below the rows of a tool bar.
 const BAR_MARGIN: i8 = 7;
 /// Width of the search field of the filter bar.
+/// Room added at the left of the search field's text for the magnifier (px).
+const SEARCH_ICON_ROOM: i8 = 16;
 const SEARCH_W: f32 = 240.0;
 /// The groups of the scan controls (start/stop, active/passive, extended).
 pub(crate) const CONTROL_GROUPS: usize = 3;
@@ -137,10 +139,11 @@ impl ScanPage {
                             model.ui.selected_address = Some(address);
                             model.ui.goto_tab = Some(Tab::Gatt);
                         }
-                        Err(e) => toast::push_error(
+                        Err(e) => toast::push_error_with_advice(
                             &mut model.toasts,
                             &e,
-                            Some(t("scan.connectFailed").into_owned()),
+                            t("scan.connectFailed").into_owned(),
+                            &t("gatt.connectingHint"),
                             now,
                         ),
                     }
@@ -287,10 +290,11 @@ impl ScanPage {
                 None => {}
             }
         }
-        egui::Frame::NONE
-            .fill(p.surface_2)
-            .inner_margin(egui::Margin::symmetric(10, BAR_MARGIN))
-            .show(ui, |ui| {
+        crate::widgets::opaque_frame(
+            ui,
+            p.surface_2,
+            egui::Margin::symmetric(10, BAR_MARGIN),
+            |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
                 // The groups wrap onto more rows in a narrow window (SPC-1, TBR-1).
@@ -332,7 +336,8 @@ impl ScanPage {
                         }
                     },
                 );
-            });
+            },
+        );
         let r = ui.min_rect();
         ui.painter()
             .hline(r.x_range(), r.bottom(), Stroke::new(1.0, p.line));
@@ -384,7 +389,7 @@ impl ScanPage {
             icons::size::BUTTON_MD,
             6.0,
             &label,
-            TextStyle::Body.resolve(ui.style()),
+            worker_ui::fonts::semibold(ui.ctx(), worker_ui::theme::TEXT_BODY),
             fg,
             !busy,
             |b| b.fill(fill).stroke(stroke),
@@ -475,17 +480,18 @@ pub(crate) fn filter_bar(ui: &mut Ui, p: &Palette, scan: &mut ScanModel) {
                         (Block::Left, 0) => {
                             // Search icon (small, faint) inside the field's left padding.
                             let search = crate::widgets::fixed_width(ui, SEARCH_W, |ui| {
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut f.text)
-                                        .hint_text(t("scan.filter.search"))
-                                        .margin(egui::Margin {
-                                            left: 24,
-                                            right: 4,
-                                            top: 2,
-                                            bottom: 2,
-                                        })
-                                        .desired_width(SEARCH_W),
-                                )
+                                let field = egui::TextEdit::singleline(&mut f.text)
+                                    .hint_text(t("scan.filter.search"))
+                                    .desired_width(SEARCH_W);
+                                // `text_edit` sets the field's frame, and a frame's margin
+                                // wins over `TextEdit::margin`: widen the frame's left margin
+                                // to leave room for the icon (the text started under it).
+                                let id = ui.next_auto_id();
+                                let field = worker_ui::widgets::text_edit(ui, field, false);
+                                let mut frame = worker_ui::widgets::field_frame(ui, id, false);
+                                frame.inner_margin.left =
+                                    frame.inner_margin.left.saturating_add(SEARCH_ICON_ROOM);
+                                ui.add(field.frame(frame))
                             });
                             icons::paint_at(
                                 ui.painter(),
@@ -527,7 +533,11 @@ pub(crate) fn filter_bar(ui: &mut Ui, p: &Palette, scan: &mut ScanModel) {
                             );
                         }
                         (Block::Left, 2) => {
-                            ui.checkbox(&mut f.named_only, t("scan.filter.namedOnly"));
+                            worker_ui::widgets::checkbox(
+                                ui,
+                                &mut f.named_only,
+                                t("scan.filter.namedOnly"),
+                            );
                         }
                         (Block::Left, _) => {
                             ui.add_enabled(

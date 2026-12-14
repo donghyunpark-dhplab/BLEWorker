@@ -381,6 +381,7 @@ fn row_click_pauses_following_and_rows_stay_in_place() {
                     message: None,
                     duration_ms: None,
                     decoded: None,
+                    origin: None,
                 }
             })
             .collect()
@@ -460,6 +461,69 @@ fn row_click_pauses_following_and_rows_stay_in_place() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The controls of the dock header are one height: the search field is as high as the buttons and
+/// the drop-down beside it (30), so none of them is cut by the band (34) or its lower line; with
+/// the wider text of Linux's Noto Sans CJK too.
+#[test]
+fn the_dock_header_controls_are_one_height() {
+    use crate::widgets::test_util::for_each_shape;
+    let dir = temp_dir("controls");
+    let ctx = egui::Context::default();
+    let bridge = Bridge::start(dir.join("data"), ctx, Backend::Null).expect("bridge");
+    let mut model = Model::default();
+    let mut dock = LogDock::new(&bridge, &mut model);
+    for grow in [1.0_f32, 1.2] {
+        let ui_ctx = egui::Context::default();
+        crate::fonts::install(&ui_ctx);
+        crate::theme::apply(&ui_ctx, crate::model::ui::ThemePreference::Light);
+        ui_ctx.all_styles_mut(|s| {
+            for f in s.text_styles.values_mut() {
+                f.size *= grow;
+            }
+        });
+        let p = crate::theme::palette(crate::model::ui::ResolvedTheme::Light);
+        let mut dock_model = crate::model::ui::DockModel::new(320.0, Some(false));
+        let mut heights = Vec::new();
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1100.0, 360.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ui_ctx.run_ui(input, |ui| {
+                dock.show(ui, &p, &bridge, &mut model, &mut dock_model);
+            });
+            out.textures_delta.clear();
+            heights.clear();
+            for_each_shape(&out, &mut |s| {
+                if let egui::Shape::Rect(r) = s {
+                    let rect = r.rect;
+                    // The controls: framed boxes inside the header band, not the band itself.
+                    if rect.min.y < crate::model::ui::LOG_DOCK_HEADER_HEIGHT
+                        && rect.height() > 20.0
+                        && rect.width() < 600.0
+                        && r.stroke.width > 0.0
+                    {
+                        heights.push(rect.height());
+                    }
+                }
+            });
+        }
+        assert!(
+            heights.len() >= 3,
+            "x{grow}: the controls were drawn: {heights:?}"
+        );
+        for h in &heights {
+            assert!(
+                (h - worker_ui::theme::CONTROL_HEIGHT).abs() < 1.0,
+                "x{grow}: a control is {h} high: {heights:?}"
+            );
+        }
+    }
+}
+
 /// SPC-1 (B1 W 12c): in the narrowest window the dock header keeps its filter button on screen
 /// (Export and Record become icon buttons, the search field shrinks).
 #[test]
@@ -503,4 +567,24 @@ fn the_dock_header_keeps_the_filter_button_at_760() {
         right <= width,
         "the filter button ends at {right} in {width}"
     );
+}
+
+/// The open log dock in a 760-pixel window: its header (search, address, filter, record, export
+/// and the icon buttons) stays inside the window. The table below the header scrolls sideways on
+/// purpose, so everything from the header's lower edge down is left out of the check.
+#[test]
+fn the_open_log_dock_fits_760() {
+    use crate::fit_tests::{PAGE_W, bridge};
+    let below_header = egui::Rect::from_min_max(
+        egui::pos2(0.0, crate::model::ui::LOG_DOCK_HEADER_HEIGHT),
+        egui::pos2(4000.0, 4000.0),
+    );
+    crate::widgets::test_util::assert_fits("log dock", PAGE_W, 360.0, Some(below_header), |ctx| {
+        let bridge = bridge(ctx);
+        let mut model = Model::default();
+        let mut dock = LogDock::new(&bridge, &mut model);
+        let mut dock_model = crate::model::ui::DockModel::new(320.0, Some(false));
+        let p = crate::theme::palette(crate::model::ui::ResolvedTheme::Light);
+        move |ui: &mut egui::Ui| dock.show(ui, &p, &bridge, &mut model, &mut dock_model)
+    });
 }

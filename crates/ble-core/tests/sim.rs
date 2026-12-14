@@ -12,8 +12,8 @@ use ble_core::events::{CoreEvent, EventSink};
 use ble_core::sim::{SimBackend, SimOptions};
 use ble_core::types::{
     AdvReport, AdvType, BeaconConfig, ConnectOptions, ConnectionInfo, ConnectionState, ErrorCode,
-    GattCharacteristic, GattService, LogDir, LogEntry, LogOp, MacroDef, MacroRunState,
-    PeripheralProfile, ScanOptions, SubscribeMode,
+    GattCharacteristic, GattService, LogDir, LogEntry, LogFilter, LogOp, LogOrigin, MacroDef,
+    MacroRunState, PeripheralProfile, ScanOptions, SubscribeMode,
 };
 
 /// Public-address connectable device ("NUS Dev Board").
@@ -796,6 +796,55 @@ async fn macro_runs_against_the_sim() {
     let states: Vec<_> = conn_events(&seen, NUS).iter().map(|i| i.state).collect();
     assert_eq!(states.first(), Some(&ConnectionState::Connecting));
     assert_eq!(states.last(), Some(&ConnectionState::Disconnected));
+
+    // #23: what the macro did says so, down in the backend's own lines (the task-local origin
+    // reaches them); what the device sent on its own does not.
+    let log = logs(&seen);
+    for op in [
+        LogOp::Connect,
+        LogOp::Write,
+        LogOp::Read,
+        LogOp::Subscribe,
+        LogOp::Macro,
+    ] {
+        let list = entries(&log, op);
+        assert!(!list.is_empty(), "{op:?} was logged");
+        assert!(
+            list.iter().all(|e| e.origin == Some(LogOrigin::Macro)),
+            "{op:?}: {:?}",
+            list.iter().map(|e| e.origin).collect::<Vec<_>>()
+        );
+    }
+    let notifies = entries(&log, LogOp::Notify);
+    assert!(!notifies.is_empty());
+    assert!(notifies.iter().all(|e| e.origin.is_none()));
+    // The filter sees the same split, and a user's own write after the run has no origin.
+    let only = |o| LogFilter {
+        origins: Some(vec![o]),
+        ..LogFilter::default()
+    };
+    let services = connected(&f, NUS).await;
+    let rx = find(&services, UART_RX).handle;
+    f.core
+        .central_write(NUS.into(), rx, "01".into(), true)
+        .await
+        .unwrap();
+    let user = f
+        .core
+        .log_query(None, 10_000, Some(only(LogOrigin::User)))
+        .await
+        .unwrap();
+    assert!(
+        user.iter()
+            .any(|e| e.op == LogOp::Write && e.origin.is_none())
+    );
+    assert!(user.iter().all(|e| e.origin.is_none()));
+    let mac = f
+        .core
+        .log_query(None, 10_000, Some(only(LogOrigin::Macro)))
+        .await
+        .unwrap();
+    assert!(!mac.is_empty() && mac.iter().all(|e| e.origin == Some(LogOrigin::Macro)));
     f.finish().await;
 }
 

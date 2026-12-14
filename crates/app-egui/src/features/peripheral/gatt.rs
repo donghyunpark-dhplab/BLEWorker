@@ -57,12 +57,20 @@ pub fn show(ui: &mut Ui, p: &Palette, d: &mut ProfileDraft, issues: &[Issue]) {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 24.0;
                 ui.scope(|ui| {
-                    ui.checkbox(&mut d.connectable, t("peripheral.gatt.connectable"));
+                    worker_ui::widgets::checkbox(
+                        ui,
+                        &mut d.connectable,
+                        t("peripheral.gatt.connectable"),
+                    );
                 })
                 .response
                 .on_hover_text(t("peripheral.gatt.connectableHint"));
                 ui.scope(|ui| {
-                    ui.checkbox(&mut d.discoverable, t("peripheral.gatt.discoverable"));
+                    worker_ui::widgets::checkbox(
+                        ui,
+                        &mut d.discoverable,
+                        t("peripheral.gatt.discoverable"),
+                    );
                 })
                 .response
                 .on_hover_text(t("peripheral.gatt.discoverableHint"));
@@ -118,48 +126,40 @@ fn service_panel(
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 0.0;
         // Header.
-        egui::Frame::NONE
-            .fill(p.surface_2)
-            .inner_margin(egui::Margin::symmetric(10, 4))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!("{} {}", t("peripheral.gatt.service"), si + 1))
-                            .strong()
-                            .color(p.fg_muted),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if icons::icon_button(
-                            ui,
-                            Icon::Trash2,
-                            &t("peripheral.gatt.removeService"),
-                            false,
-                        )
-                        .clicked()
-                        {
-                            action = Some(ListAction::Remove(si));
-                        }
-                        if si + 1 < count
-                            && icons::icon_button(
-                                ui,
-                                Icon::ArrowDown,
-                                &t("peripheral.moveDown"),
-                                false,
-                            )
+        crate::widgets::opaque_frame(ui, p.surface_2, egui::Margin::symmetric(10, 4), |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("{} {}", t("peripheral.gatt.service"), si + 1))
+                        .strong()
+                        .color(p.fg_muted),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if icons::icon_button(
+                        ui,
+                        Icon::Trash2,
+                        &t("peripheral.gatt.removeService"),
+                        false,
+                    )
+                    .clicked()
+                    {
+                        action = Some(ListAction::Remove(si));
+                    }
+                    if si + 1 < count
+                        && icons::icon_button(ui, Icon::ArrowDown, &t("peripheral.moveDown"), false)
                             .clicked()
-                        {
-                            action = Some(ListAction::Move(si, si as isize + 1));
-                        }
-                        if si > 0
-                            && icons::icon_button(ui, Icon::ArrowUp, &t("peripheral.moveUp"), false)
-                                .clicked()
-                        {
-                            action = Some(ListAction::Move(si, si as isize - 1));
-                        }
-                    });
+                    {
+                        action = Some(ListAction::Move(si, si as isize + 1));
+                    }
+                    if si > 0
+                        && icons::icon_button(ui, Icon::ArrowUp, &t("peripheral.moveUp"), false)
+                            .clicked()
+                    {
+                        action = Some(ListAction::Move(si, si as isize - 1));
+                    }
                 });
             });
+        });
         egui::Frame::NONE
             .inner_margin(egui::Margin::symmetric(10, 8))
             .show(ui, |ui| {
@@ -249,26 +249,32 @@ fn chars_list(ui: &mut Ui, p: &Palette, d: &mut ProfileDraft, si: usize, issues:
                         ed::issue_text(ui, uuid_issues, describe);
                     });
                     ed::labeled(ui, &t("peripheral.gatt.properties"), None, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 12.0;
-                            for prop in PERIPHERAL_PROPERTIES {
-                                let on = c.properties.contains(&prop);
-                                if ed::toggle_chip(ui, on, property_label(prop), None).clicked() {
-                                    let mut next: Vec<PeripheralCharProperty> =
-                                        PERIPHERAL_PROPERTIES
-                                            .into_iter()
-                                            .filter(|x| {
-                                                if *x == prop {
-                                                    !on
-                                                } else {
-                                                    c.properties.contains(x)
-                                                }
-                                            })
-                                            .collect();
-                                    std::mem::swap(&mut c.properties, &mut next);
-                                }
-                            }
-                        });
+                        // Check boxes in lines that break between boxes (see `check_flow`).
+                        let items: Vec<_> = PERIPHERAL_PROPERTIES
+                            .iter()
+                            .map(|prop| (*prop, RichText::new(property_label(*prop))))
+                            .collect();
+                        let had = c.properties.clone();
+                        crate::widgets::check_flow(
+                            ui,
+                            ui.available_width(),
+                            12.0,
+                            &items,
+                            |prop| had.contains(&prop),
+                            |prop, on| {
+                                let mut next: Vec<PeripheralCharProperty> = PERIPHERAL_PROPERTIES
+                                    .into_iter()
+                                    .filter(|x| {
+                                        if *x == prop {
+                                            on
+                                        } else {
+                                            c.properties.contains(x)
+                                        }
+                                    })
+                                    .collect();
+                                std::mem::swap(&mut c.properties, &mut next);
+                            },
+                        );
                         ed::issue_text(ui, prop_issues, describe);
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {

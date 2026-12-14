@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::addr::BtAddr;
 use crate::error::CoreError;
 use crate::hex;
-use crate::types::{Address, Hex, LogDir, LogEntry, LogOp, LogRole, Uuid};
+use crate::types::{Address, Hex, LogDir, LogEntry, LogOp, LogOrigin, LogRole, Uuid};
 
 /// Current time as Unix epoch milliseconds with microsecond fraction (contract time format).
 pub fn now_ms() -> f64 {
@@ -66,6 +66,23 @@ pub struct LogDraft {
     pub ok: bool,
     pub message: Option<String>,
     pub duration_ms: Option<f64>,
+    /// Set by [`LogDraft::new`] from [`ORIGIN`]: `Some(Macro)` inside a macro run's task.
+    pub origin: Option<LogOrigin>,
+}
+
+tokio::task_local! {
+    /// Who the current task works for. The macro engine runs its task, and the operations it
+    /// starts, inside `ORIGIN.scope(LogOrigin::Macro, ..)`, so every entry the backends draft in
+    /// those tasks says it came from a macro without any backend knowing about macros.
+    pub static ORIGIN: LogOrigin;
+}
+
+/// The origin of the current task: `Some(Macro)` inside a macro run, otherwise `None`.
+pub fn current_origin() -> Option<LogOrigin> {
+    ORIGIN
+        .try_with(|o| *o)
+        .ok()
+        .filter(|o| *o != LogOrigin::User)
 }
 
 impl LogDraft {
@@ -84,6 +101,7 @@ impl LogDraft {
             ok: true,
             message: None,
             duration_ms: None,
+            origin: current_origin(),
         }
     }
 
@@ -209,6 +227,7 @@ impl LogDraft {
             message: self.message,
             duration_ms: self.duration_ms,
             decoded: None,
+            origin: self.origin,
         }
     }
 }
